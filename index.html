@@ -643,12 +643,59 @@
                     </div>
                     <div>
                         <label class="block text-sm font-bold text-slate-700 mb-1">歌詞內容</label>
-                        <p class="text-xs text-slate-500 mb-1.5">用 <code>[主歌]</code>、<code>[主歌一]</code>、<code>[副歌]</code>、<code>[橋段]</code> 標示段落，每行一句；句中斷句可用全形空格「　」。</p>
+                        <p class="text-xs text-slate-500 mb-1.5">點擊下方按鈕可快速插入段落標記，每行一句；句中斷句可用全形空格「　」。</p>
+                        <div class="flex flex-wrap gap-1.5 mb-2">
+                            ${['主歌', '主歌一', '主歌二', '主歌三', '主歌四', '副歌', '副歌一', '副歌二', '副歌三', '副歌四', '橋段', '尾句'].map(tag => `
+                                <button type="button" data-insert-tag="${tag}" data-target-song="${song.id}"
+                                        class="px-2 py-1 text-xs font-bold rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition cursor-pointer">
+                                    [${tag}]
+                                </button>
+                            `).join('')}
+                            <button type="button" data-insert-tag="自訂段落" data-target-song="${song.id}"
+                                    class="px-2 py-1 text-xs font-bold rounded-lg bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200 transition cursor-pointer">
+                                ＋ 插入空白段落
+                            </button>
+                        </div>
                         <textarea rows="8" data-song-lyrics="${song.id}" placeholder="[主歌]&#10;有一位真神　祂名字叫耶穌..."
                                   class="w-full px-3.5 py-2.5 text-base rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed">${escapeHtml(song.lyrics)}</textarea>
                     </div>
                 `;
                 container.appendChild(card);
+            });
+
+            // 綁定插入段落按鈕事件
+            container.querySelectorAll('[data-insert-tag]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const tag = e.currentTarget.dataset.insertTag;
+                    const songId = e.currentTarget.dataset.targetSong;
+                    const ta = container.querySelector(`[data-song-lyrics="${songId}"]`);
+                    const song = state.songs.find(s => s.id === songId);
+                    if (!ta || !song) return;
+
+                    const start = ta.selectionStart ?? ta.value.length;
+                    const end = ta.selectionEnd ?? ta.value.length;
+                    const before = ta.value.slice(0, start);
+                    const after = ta.value.slice(end);
+                    const prefix = (before.length > 0 && !before.endsWith('\n')) ? '\n' : '';
+                    const suffix = (after.length > 0 && !after.startsWith('\n')) ? '\n' : '\n';
+                    const insertText = `${prefix}[${tag}]${suffix}`;
+
+                    ta.value = before + insertText + after;
+                    song.lyrics = ta.value;
+
+                    // 將游標移至方便輸入的位置（空白段落則直接反白「自訂段落」讓幹事直接覆寫）
+                    ta.focus();
+                    if (tag === '自訂段落') {
+                        const selStart = before.length + prefix.length + 1;
+                        ta.setSelectionRange(selStart, selStart + tag.length);
+                    } else {
+                        const cur = before.length + insertText.length;
+                        ta.setSelectionRange(cur, cur);
+                    }
+
+                    refreshPreview();
+                    saveToLocalStorage();
+                });
             });
 
             // 綁定輸入事件
@@ -804,20 +851,33 @@
             } else if (s.type === 'announcement') {
                 badge.textContent = '報告事項頁（一點一張・避開中間）';
                 badge.className = 'px-2.5 py-1 rounded-lg bg-sky-100 text-sky-800 text-xs font-bold';
-                const topSize = getVisualUnits(s.topText) > 90 ? '3.75cqw' : '4.3cqw';
-                const botSize = getVisualUnits(s.bottomText) > 90 ? '3.75cqw' : '4.3cqw';
+                // 對齊 PPTX：42pt ≈ 4.375cqw，36pt ≈ 3.75cqw
+                const topSize = getVisualUnits(s.topText) > 90 ? '3.75cqw' : '4.375cqw';
+                const botSize = getVisualUnits(s.bottomText) > 90 ? '3.75cqw' : '4.375cqw';
+                const showGuides = document.getElementById('toggleGuides').checked;
                 content.innerHTML = `
-                    <div class="absolute text-left font-bold whitespace-pre-wrap overflow-hidden"
-                         style="left: 2.36%; top: 1.5%; width: 95.28%; height: 28.0%; font-size: ${topSize}; line-height: 1.35;">
+                    ${showGuides ? `
+                    <div class="absolute left-0 right-0 border-y-2 border-dashed border-rose-400/80 bg-rose-500/15 flex items-center justify-center pointer-events-none"
+                         style="top: 31.55%; height: 21.00%;">
+                        <span class="bg-rose-600/90 text-white text-[11px] font-bold px-2 py-0.5 rounded">中間 OBS 字幕區（已自動留空，外場看不到）</span>
+                    </div>
+                    ` : ''}
+                    <div class="absolute text-left font-normal whitespace-pre-wrap break-words overflow-hidden"
+                         style="left: 2.36%; top: 1.31%; width: 95.28%; height: 28.35%; font-size: ${topSize}; line-height: 1.25;">
                         ${escapeHtml(s.topText)}
                     </div>
-                    <div class="absolute text-left font-bold whitespace-pre-wrap overflow-hidden"
-                         style="left: 2.36%; top: 56.0%; width: 95.28%; height: 28.0%; font-size: ${botSize}; line-height: 1.35;">
+                    <div class="absolute text-left font-normal whitespace-pre-wrap break-words overflow-hidden"
+                         style="left: 2.36%; top: 55.64%; width: 95.28%; height: 28.35%; font-size: ${botSize}; line-height: 1.25;">
                         ${escapeHtml(s.bottomText)}
                     </div>
                     ${commonCorners}
                 `;
             }
+
+            // 切換輔助線顯示（報告事項頁隱藏歌詞專用的下層預告區綠/黃線，避免重疊誤解）
+            const guideOverlay = document.getElementById('guideOverlay');
+            const toggleGuides = document.getElementById('toggleGuides');
+            guideOverlay.style.display = (toggleGuides.checked && s.type !== 'announcement') ? 'block' : 'none';
         }
 
         function renderQuickJump() {
