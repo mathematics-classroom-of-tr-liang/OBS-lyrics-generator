@@ -1234,6 +1234,18 @@
                         valign: 'middle'
                     });
 
+                    // OBS 自動模式偵測暗號色塊：僅在字幕模式（待機頁與歌詞頁）左上角 (0, 0) 加上 0.3cm x 0.3cm 純亮綠 (#00FF00)
+                    if (s.type === 'standby' || s.type === 'lyric') {
+                        slide.addShape(pptx.ShapeType.rect, {
+                            x: 0,
+                            y: 0,
+                            w: 0.3 * CM_TO_IN,
+                            h: 0.3 * CM_TO_IN,
+                            fill: { color: '00FF00' },
+                            line: { type: 'none' }
+                        });
+                    }
+
                     if (s.type === 'standby') {
                         slide.addText(s.mainText, {
                             x: 0,
