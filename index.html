@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>新竹蒙恩堂主日聚會 OBS 字幕產生器</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 PptxGenJS 用於前端直接生成 PPTX -->
+    <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+    <!-- 載入 Google Fonts: Noto Sans TC -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', 'Inter', sans-serif;
+            background-color: #f4f6f9;
+            color: #1e293b;
+        }
+        /* 模擬 16:9 投影片容器 */
+        .slide-aspect {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            background-color: #000000;
+            overflow: hidden;
+            user-select: none;
+        }
+        /* 自訂捲軸，讓介面更乾淨 */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* 訊息提示框動畫 */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .toast-anim {
+            animation: fadeIn 0.25s ease-out;
+        }
+        /* 黃底可點擊的代名詞標籤 */
+        .pronoun-btn {
+            background-color: #fef08a;
+            color: #854d0e;
+            border: 1px solid #facc15;
+            padding: 0 6px;
+            margin: 0 2px;
+            border-radius: 6px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .pronoun-btn:hover {
+            background-color: #fde047;
+            transform: scale(1.08);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- 頂部通知 Toast（取代 alert） -->
+    <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- 頂部標題列 -->
+    <header class="bg-white border-b border-slate-200 shadow-sm sticky top-0 z-30">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <h1 class="text-xl sm:text-2xl font-bold text-slate-800 flex items-center gap-2">
+                    <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-indigo-600 text-white text-lg">♫</span>
+                    教會主日聚會 OBS 字幕產生器
+                </h1>
+                <p class="text-sm text-slate-500 mt-0.5">
+                    免拉座標、免調字體，週二先做歌詞、週六補加報告事項，一鍵下載 PPTX
+                </p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <button id="btnLoadSample" type="button" class="px-4 py-2 text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition cursor-pointer">
+                    載入範例內容
+                </button>
+                <button id="btnClearAll" type="button" class="px-4 py-2 text-sm font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition cursor-pointer">
+                    清除全部
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 清除確認自訂 Modal（取代 confirm） -->
+    <div id="confirmModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6">
+            <h3 class="text-lg font-bold text-slate-800 mb-2">確定要清除全部內容嗎？</h3>
+            <p class="text-sm text-slate-600 mb-5">這將會清空目前所有的詩歌歌詞與報告事項，建議先按下「先存檔」備份進度。</p>
+            <div class="flex justify-end gap-2">
+                <button id="btnCancelClear" class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer">取消</button>
+                <button id="btnConfirmClear" class="px-4 py-2 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-xl cursor-pointer">確定清除</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 主內容區：左右雙欄 -->
+    <main class="max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- 左欄：幹事輸入區 -->
+        <section class="lg:col-span-5 flex flex-col gap-5">
+            <!-- 分頁籤切換 -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-2 flex gap-2">
+                <button id="tabSongs" type="button" class="flex-1 py-2.5 px-4 rounded-xl text-base font-bold transition bg-indigo-600 text-white shadow-sm cursor-pointer">
+                    A. 詩歌歌詞
+                </button>
+                <button id="tabAnnouncements" type="button" class="flex-1 py-2.5 px-4 rounded-xl text-base font-bold transition text-slate-600 hover:bg-slate-100 cursor-pointer">
+                    B. 教會報告事項
+                </button>
+            </div>
+
+            <!-- 區塊 A：詩歌歌詞 -->
+            <div id="panelSongs" class="flex flex-col gap-4">
+                <div id="songsContainer" class="flex flex-col gap-4"></div>
+
+                <button id="btnAddSong" type="button" class="w-full py-3 rounded-2xl border-2 border-dashed border-indigo-300 text-indigo-700 font-bold text-base hover:bg-indigo-50 transition cursor-pointer">
+                    ＋ 新增一首詩歌
+                </button>
+
+                <!-- 一鍵檢查 你/他/祢/祂 工具卡片 -->
+                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 shadow-sm">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+                        <div>
+                            <h3 class="font-bold text-amber-900 text-base">神／人代稱檢查工具</h3>
+                            <p class="text-xs text-amber-700">點擊下方按鈕找出所有「你、他、祢、祂」，點一下黃底字就能直接切換。</p>
+                        </div>
+                        <button id="btnCheckPronouns" type="button" class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm rounded-xl shadow-sm shrink-0 transition cursor-pointer">
+                            一鍵檢查「你/他/祢/祂」
+                        </button>
+                    </div>
+                    <div id="pronounResults" class="mt-3 hidden flex-col gap-2 max-h-64 overflow-y-auto pr-1"></div>
+                </div>
+            </div>
+
+            <!-- 區塊 B：教會報告事項 -->
+            <div id="panelAnnouncements" class="hidden flex-col gap-4">
+                <div class="bg-sky-50 border border-sky-200 rounded-2xl p-4 text-sm text-sky-900 leading-relaxed">
+                    <p class="font-bold mb-1">💡 台上監看專用（外場／直播看不到）</p>
+                    <p>自動避開中間 OBS 字幕區（Y = 6.01 ~ 10.01 cm），將文字排在最上方與最下方，字體最小維持 36pt，塞不下自動拆成 2 張。</p>
+                </div>
+
+                <div id="announcementsContainer" class="flex flex-col gap-3"></div>
+
+                <button id="btnAddAnnouncement" type="button" class="w-full py-3 rounded-2xl border-2 border-dashed border-sky-300 text-sky-700 font-bold text-base hover:bg-sky-50 transition cursor-pointer">
+                    ＋ 新增一則報告事項
+                </button>
+            </div>
+
+            <!-- 左欄底部操作按鈕 -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button id="btnSaveJson" type="button" class="py-3 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm border border-slate-300 transition flex items-center justify-center gap-2 cursor-pointer">
+                        <span>💾</span> 先存檔（下載進度 .json）
+                    </button>
+                    <label class="py-3 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm border border-slate-300 transition flex items-center justify-center gap-2 cursor-pointer">
+                        <span>📂</span> 讀取進度 (.json)
+                        <input id="inputLoadJson" type="file" accept=".json" class="hidden">
+                    </label>
+                </div>
+                <button id="btnExportPptx" type="button" class="w-full py-4 px-6 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-lg shadow-md hover:shadow-lg transition flex items-center justify-center gap-2 cursor-pointer">
+                    <span>⬇️</span> 產生主日投影片 (.pptx)
+                </button>
+            </div>
+        </section>
+
+        <!-- 右欄：16:9 即時投影片預覽區 -->
+        <section class="lg:col-span-7 flex flex-col gap-4 lg:sticky lg:top-[84px]">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col gap-4">
+                <!-- 預覽上方工具列 -->
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h2 class="text-lg font-bold text-slate-800">16:9 即時投影片預覽</h2>
+                        <span id="slideBadge" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">待機頁</span>
+                        <span id="solutionBadge" class="hidden px-2.5 py-1 rounded-lg text-xs font-bold"></span>
+                    </div>
+                    <label class="flex items-center gap-2 text-sm font-medium text-slate-600 cursor-pointer select-none">
+                        <input id="toggleGuides" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded">
+                        顯示 OBS 區域輔助線
+                    </label>
+                </div>
+
+                <!-- 16:9 模擬黑底白字投影片 -->
+                <div id="slidePreview" class="slide-aspect rounded-xl shadow-inner border border-slate-800">
+                    <!-- 輔助線層 -->
+                    <div id="guideOverlay" class="absolute inset-0 pointer-events-none z-10">
+                        <!-- 中間 OBS 字幕區 Y: 6.01 ~ 10.01 cm (31.55% ~ 52.55%) -->
+                        <div class="absolute left-0 right-0 border-y-2 border-dashed border-emerald-400/70 bg-emerald-500/10"
+                             style="top: 31.55%; height: 21.00%;">
+                            <span class="absolute top-1 left-2 text-[10px] sm:text-xs font-bold text-emerald-300 bg-black/60 px-1.5 py-0.5 rounded">
+                                OBS 直播與外場字幕區（Y = 6.01 ~ 10.01 cm）
+                            </span>
+                        </div>
+                        <!-- 下方 台上監看預告區 Y: 10.26 ~ 14.86 cm (53.86% ~ 78.01%) -->
+                        <div class="absolute left-0 right-0 border-y-2 border-dashed border-amber-400/60 bg-amber-500/5"
+                             style="top: 53.86%; height: 24.15%;">
+                            <span class="absolute bottom-1 left-2 text-[10px] sm:text-xs font-bold text-amber-300 bg-black/60 px-1.5 py-0.5 rounded">
+                                台上監看預告區（Y = 10.26 ~ 14.86 cm）
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- 投影片實際內容層 -->
+                    <div id="slideContent" class="absolute inset-0 z-20 text-white" style="font-family: '微軟正黑體', 'Noto Sans TC', sans-serif;"></div>
+                </div>
+
+                <!-- 翻頁控制列 -->
+                <div class="flex items-center justify-between gap-3 pt-1">
+                    <button id="btnPrevSlide" type="button" class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-800 font-bold text-sm transition cursor-pointer">
+                        ◀ 上一張
+                    </button>
+                    <span id="slideCounter" class="text-base font-bold text-slate-700">第 0 / 0 張</span>
+                    <button id="btnNextSlide" type="button" class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-800 font-bold text-sm transition cursor-pointer">
+                        下一張 ▶
+                    </button>
+                </div>
+
+                <!-- 快速跳轉標籤 -->
+                <div class="border-t border-slate-100 pt-3">
+                    <p class="text-xs font-bold text-slate-400 mb-2">快速跳轉：</p>
+                    <div id="quickJumpContainer" class="flex flex-wrap gap-2"></div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // ============================================================
+        // 1. 常數與預設範例資料
+        // ============================================================
+        const CM_TO_IN = 1 / 2.54;
+        const SLIDE_W_CM = 33.87;
+        const SLIDE_H_CM = 19.05;
+        // 60pt 單行安全長度（約 15~16 個全形字 = 31 個半形單位）
+        const MAX_VISUAL_UNITS_60PT = 31;
+
+        const DEFAULT_SONGS = [
+            {
+                id: crypto.randomUUID ? crypto.randomUUID() : 'song-1',
+                title: '永恆唯一的盼望',
+                lyrics: `[主歌]\n有一位真神　祂名字叫耶穌\n祂來到這世界上　為要救贖你\n生命的意義　盡在這福音裡\n只要你開口呼喊　耶穌\n[副歌]\n耶穌是生命　一切問題的解答\n耶穌是生命　一切黑暗的亮光\n將憂傷變為喜樂　將懼怕變為力量\n耶穌是永恆唯一的盼望`
+            }
+        ];
+
+        const DEFAULT_ANNOUNCEMENTS = [
+            {
+                id: crypto.randomUUID ? crypto.randomUUID() : 'ann-1',
+                text: '1. 今主日會後，大堂 11:40 有成人主日學課程，歡迎弟兄姊妹踴躍參加。\n2. 下週主日為聯合崇拜，會後將舉行愛宴與迎新關懷，請預留時間一同參與。'
+            }
+        ];
+
+        // 應用程式狀態
+        let state = {
+            songs: JSON.parse(JSON.stringify(DEFAULT_SONGS)),
+            announcements: JSON.parse(JSON.stringify(DEFAULT_ANNOUNCEMENTS)),
+            currentSlideIdx: 0,
+            slides: []
+        };
+
+        // ============================================================
+        // 2. 工具函式
+        // ============================================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const colors = {
+                info: 'bg-slate-800 text-white',
+                success: 'bg-emerald-600 text-white',
+                warning: 'bg-amber-500 text-white',
+                error: 'bg-rose-600 text-white'
+            };
+            const el = document.createElement('div');
+            el.className = `toast-anim px-4 py-3 rounded-xl shadow-lg text-sm font-bold ${colors[type] || colors.info}`;
+            el.textContent = message;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transition = 'opacity 0.3s';
+                setTimeout(() => el.remove(), 300);
+            }, 3000);
+        }
+
+        function uid(prefix = 'id') {
+            return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        }
+
+        // 計算視覺寬度單位：全形/中文 = 2，半形/英文/數字/半形空白 = 1
+        function getVisualUnits(str) {
+            let units = 0;
+            for (const ch of str) {
+                const code = ch.charCodeAt(0);
+                if (code <= 0x00FF) {
+                    units += 1;
+                } else {
+                    units += 2;
+                }
+            }
+            return units;
+        }
+
+        // 依 60pt 單行安全長度處理方案一（全形空白改半形）與方案二（拆成兩張）
+        function processLyricLine(rawLine) {
+            const line = rawLine.trim();
+            if (!line) return [];
+
+            // 原本就塞得下
+            if (getVisualUnits(line) <= MAX_VISUAL_UNITS_60PT) {
+                return [{ text: line, solution: null }];
+            }
+
+            // 方案一：將全形空白「　」改為半形空白「 」
+            const halfSpaced = line.replace(/\u3000+/g, ' ').replace(/  +/g, ' ');
+            if (getVisualUnits(halfSpaced) <= MAX_VISUAL_UNITS_60PT) {
+                return [{ text: halfSpaced, solution: 'scheme1' }];
+            }
+
+            // 方案二：拆成兩張（優先從最接近中點的空白處切開，若無空白則從字數中點切開）
+            const parts = halfSpaced.split(' ').filter(Boolean);
+            if (parts.length >= 2) {
+                const midUnits = getVisualUnits(halfSpaced) / 2;
+                let bestIdx = 1;
+                let bestDiff = Infinity;
+                let acc = 0;
+                for (let i = 0; i < parts.length - 1; i++) {
+                    acc += getVisualUnits(parts[i]) + 1;
+                    const diff = Math.abs(acc - midUnits);
+                    if (diff < bestDiff) {
+                        bestDiff = diff;
+                        bestIdx = i + 1;
+                    }
+                }
+                const first = parts.slice(0, bestIdx).join(' ');
+                const second = parts.slice(bestIdx).join(' ');
+                return [
+                    { text: first, solution: 'scheme2' },
+                    { text: second, solution: 'scheme2' }
+                ];
+            } else {
+                const mid = Math.ceil(halfSpaced.length / 2);
+                return [
+                    { text: halfSpaced.slice(0, mid), solution: 'scheme2' },
+                    { text: halfSpaced.slice(mid), solution: 'scheme2' }
+                ];
+            }
+        }
+
+        // 解析單首歌的歌詞為段落陣列
+        function parseSongSections(lyricsText) {
+            const lines = lyricsText.split(/\r?\n/);
+            const sections = [];
+            let currentSection = { name: '歌詞', items: [] };
+
+            for (const raw of lines) {
+                const trimmed = raw.trim();
+                if (!trimmed) continue;
+
+                // 偵測段落標記 [主歌]、[副歌]、[橋段] 等（支援全形［］）
+                const match = trimmed.match(/^[\[［](.+?)[\]］]$/);
+                if (match) {
+                    if (currentSection.items.length > 0) {
+                        sections.push(currentSection);
+                    }
+                    currentSection = { name: match[1].trim(), items: [] };
+                } else {
+                    const processed = processLyricLine(trimmed);
+                    currentSection.items.push(...processed);
+                }
+            }
+            if (currentSection.items.length > 0) {
+                sections.push(currentSection);
+            }
+            return sections;
+        }
+
+        // 將報告事項依字數拆分至「上區」與「下區」（每區安全約 110~120 視覺單位，字體最小 36pt）
+        function splitAnnouncementsToSlides(announcementsList) {
+            const cleaned = announcementsList.map(a => a.text.trim()).filter(Boolean);
+            if (cleaned.length === 0) return [];
+
+            // 每區以約 130 個視覺單位（約 65 個中文字）為上限，超過自動換區/換頁
+            const ZONE_MAX_UNITS = 130;
+            const blocks = [];
+
+            for (const text of cleaned) {
+                const subLines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+                let currentBlock = '';
+                for (const sl of subLines) {
+                    const candidate = currentBlock ? `${currentBlock}\n${sl}` : sl;
+                    if (currentBlock && getVisualUnits(candidate) > ZONE_MAX_UNITS) {
+                        blocks.push(currentBlock);
+                        currentBlock = sl;
+                    } else {
+                        currentBlock = candidate;
+                    }
+                }
+                if (currentBlock) blocks.push(currentBlock);
+            }
+
+            // 兩兩配對放進一張投影片的「上區」與「下區」
+            const pages = [];
+            for (let i = 0; i < blocks.length; i += 2) {
+                pages.push({
+                    top: blocks[i] || '',
+                    bottom: blocks[i + 1] || ''
+                });
+            }
+            return pages;
+        }
+
+        // ============================================================
+        // 3. 建立完整投影片序列
+        // ============================================================
+        function buildSlides() {
+            const slides = [];
+            let pageNum = 1;
+
+            // 詩歌部分
+            for (const song of state.songs) {
+                const cleanTitle = song.title.trim().replace(/^《|》$/g, '');
+                const formattedTitle = cleanTitle ? `《${cleanTitle}》` : '《未命名詩歌》';
+
+                // 每首歌獨立待機頁
+                slides.push({
+                    type: 'standby',
+                    pageNum: pageNum++,
+                    songTitle: formattedTitle,
+                    mainText: formattedTitle,
+                    nextText: '',
+                    solution: null,
+                    jumpLabel: formattedTitle
+                });
+
+                const sections = parseSongSections(song.lyrics);
+                for (let sIdx = 0; sIdx < sections.length; sIdx++) {
+                    const sec = sections[sIdx];
+                    const nextSec = sections[sIdx + 1];
+
+                    for (let i = 0; i < sec.items.length; i++) {
+                        const item = sec.items[i];
+                        let nextText = '';
+                        if (i < sec.items.length - 1) {
+                            nextText = sec.items[i + 1].text;
+                        } else if (nextSec) {
+                            nextText = `（${sec.name}結束，下一張是${nextSec.name}）`;
+                        } else {
+                            nextText = '（詩歌結束）';
+                        }
+
+                        slides.push({
+                            type: 'lyric',
+                            pageNum: pageNum++,
+                            songTitle: formattedTitle,
+                            mainText: item.text,
+                            nextText: nextText,
+                            solution: item.solution,
+                            sectionName: sec.name
+                        });
+                    }
+                }
+            }
+
+            // 報告事項部分
+            const annPages = splitAnnouncementsToSlides(state.announcements);
+            annPages.forEach((ap, idx) => {
+                slides.push({
+                    type: 'announcement',
+                    pageNum: pageNum++,
+                    songTitle: '報告事項',
+                    topText: ap.top,
+                    bottomText: ap.bottom,
+                    solution: null,
+                    jumpLabel: idx === 0 ? '報告事項' : null
+                });
+            });
+
+            state.slides = slides;
+            if (state.currentSlideIdx >= slides.length) {
+                state.currentSlideIdx = Math.max(0, slides.length - 1);
+            }
+        }
+
+        // ============================================================
+        // 4. 介面渲染
+        // ============================================================
+        function renderSongsForm() {
+            const container = document.getElementById('songsContainer');
+            container.innerHTML = '';
+
+            state.songs.forEach((song, idx) => {
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col gap-3';
+                card.innerHTML = `
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-sm font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg">詩歌 ${idx + 1}</span>
+                        ${state.songs.length > 1 ? `<button type="button" data-del-song="${song.id}" class="text-xs font-bold text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg transition cursor-pointer">刪除此首</button>` : ''}
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-1">歌名（系統會自動加上《》）</label>
+                        <input type="text" data-song-title="${song.id}" value="${escapeHtml(song.title)}" placeholder="例如：永恆唯一的盼望"
+                               class="w-full px-3.5 py-2.5 text-base rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-1">歌詞內容</label>
+                        <p class="text-xs text-slate-500 mb-1.5">用 <code>[主歌]</code>、<code>[主歌一]</code>、<code>[副歌]</code>、<code>[橋段]</code> 標示段落，每行一句；句中斷句可用全形空格「　」。</p>
+                        <textarea rows="8" data-song-lyrics="${song.id}" placeholder="[主歌]&#10;有一位真神　祂名字叫耶穌..."
+                                  class="w-full px-3.5 py-2.5 text-base rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed">${escapeHtml(song.lyrics)}</textarea>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+
+            // 綁定輸入事件
+            container.querySelectorAll('[data-song-title]').forEach(input => {
+                input.addEventListener('input', (e) => {
+                    const song = state.songs.find(s => s.id === e.target.dataset.songTitle);
+                    if (song) {
+                        song.title = e.target.value;
+                        refreshPreview();
+                    }
+                });
+            });
+            container.querySelectorAll('[data-song-lyrics]').forEach(ta => {
+                ta.addEventListener('input', (e) => {
+                    const song = state.songs.find(s => s.id === e.target.dataset.songLyrics);
+                    if (song) {
+                        song.lyrics = e.target.value;
+                        refreshPreview();
+                    }
+                });
+            });
+            container.querySelectorAll('[data-del-song]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const id = e.target.dataset.delSong;
+                    state.songs = state.songs.filter(s => s.id !== id);
+                    renderSongsForm();
+                    refreshPreview();
+                });
+            });
+        }
+
+        function renderAnnouncementsForm() {
+            const container = document.getElementById('announcementsContainer');
+            container.innerHTML = '';
+
+            state.announcements.forEach((ann, idx) => {
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col gap-2';
+                card.innerHTML = `
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-sm font-bold text-sky-700 bg-sky-50 px-2.5 py-1 rounded-lg">報告區塊 ${idx + 1}</span>
+                        ${state.announcements.length > 1 ? `<button type="button" data-del-ann="${ann.id}" class="text-xs font-bold text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg transition cursor-pointer">刪除</button>` : ''}
+                    </div>
+                    <textarea rows="4" data-ann-text="${ann.id}" placeholder="請貼上教會報告事項文字..."
+                              class="w-full px-3.5 py-2.5 text-base rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-500 leading-relaxed">${escapeHtml(ann.text)}</textarea>
+                `;
+                container.appendChild(card);
+            });
+
+            container.querySelectorAll('[data-ann-text]').forEach(ta => {
+                ta.addEventListener('input', (e) => {
+                    const ann = state.announcements.find(a => a.id === e.target.dataset.annText);
+                    if (ann) {
+                        ann.text = e.target.value;
+                        refreshPreview();
+                    }
+                });
+            });
+            container.querySelectorAll('[data-del-ann]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const id = e.target.dataset.delAnn;
+                    state.announcements = state.announcements.filter(a => a.id !== id);
+                    renderAnnouncementsForm();
+                    refreshPreview();
+                });
+            });
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function renderPreview() {
+            const content = document.getElementById('slideContent');
+            const counter = document.getElementById('slideCounter');
+            const badge = document.getElementById('slideBadge');
+            const solBadge = document.getElementById('solutionBadge');
+            const btnPrev = document.getElementById('btnPrevSlide');
+            const btnNext = document.getElementById('btnNextSlide');
+
+            if (state.slides.length === 0) {
+                content.innerHTML = `<div class="w-full h-full flex items-center justify-center text-slate-400 text-lg font-bold">請在左側輸入歌詞或報告事項</div>`;
+                counter.textContent = '第 0 / 0 張';
+                badge.textContent = '無內容';
+                solBadge.classList.add('hidden');
+                btnPrev.disabled = true;
+                btnNext.disabled = true;
+                return;
+            }
+
+            const s = state.slides[state.currentSlideIdx];
+            counter.textContent = `第 ${state.currentSlideIdx + 1} / ${state.slides.length} 張`;
+            btnPrev.disabled = state.currentSlideIdx === 0;
+            btnNext.disabled = state.currentSlideIdx === state.slides.length - 1;
+
+            // 方案提醒標籤
+            if (s.solution === 'scheme1') {
+                solBadge.textContent = '已套用方案一：改半形空白';
+                solBadge.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300';
+            } else if (s.solution === 'scheme2') {
+                solBadge.textContent = '已套用方案二：自動拆成兩張';
+                solBadge.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-100 text-rose-800 border border-rose-300';
+            } else {
+                solBadge.className = 'hidden';
+            }
+
+            // 右上角頁碼 & 右下角歌名/報告事項（依實際比例定位）
+            const commonCorners = `
+                <div class="absolute text-right font-bold text-white/95"
+                     style="left: 74.49%; top: 3.36%; width: 22.50%; height: 5.30%; font-size: clamp(11px, 1.5vw, 18px);">
+                    ${s.pageNum}
+                </div>
+                <div class="absolute text-right font-bold text-white flex items-center justify-end"
+                     style="left: 53.50%; top: 82.47%; width: 43.49%; height: 10.24%; font-size: clamp(13px, 2.1vw, 26px);">
+                    ${escapeHtml(s.songTitle)}
+                </div>
+            `;
+
+            if (s.type === 'standby') {
+                badge.textContent = '歌名待機頁';
+                badge.className = 'px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-800 text-xs font-bold';
+                content.innerHTML = `
+                    <div class="absolute left-0 right-0 flex items-center justify-center text-center font-bold px-4"
+                         style="top: 31.55%; height: 21.00%; font-size: clamp(18px, 3.2vw, 38px);">
+                        ${escapeHtml(s.mainText)}
+                    </div>
+                    ${commonCorners}
+                `;
+            } else if (s.type === 'lyric') {
+                badge.textContent = `歌詞頁｜${s.sectionName || ''}`;
+                badge.className = 'px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold';
+                const nextFontSize = getVisualUnits(s.nextText) > 30 ? 'clamp(13px, 2.0vw, 24px)' : 'clamp(15px, 2.3vw, 28px)';
+                content.innerHTML = `
+                    <div class="absolute left-0 right-0 flex items-center justify-center text-center font-bold whitespace-pre px-2"
+                         style="top: 31.55%; height: 21.00%; font-size: clamp(18px, 3.1vw, 36px);">
+                        ${escapeHtml(s.mainText)}
+                    </div>
+                    <div class="absolute left-0 right-0 flex items-center justify-center text-center text-white/85 whitespace-pre px-2"
+                         style="top: 53.86%; height: 24.15%; font-size: ${nextFontSize};">
+                        ${escapeHtml(s.nextText)}
+                    </div>
+                    ${commonCorners}
+                `;
+            } else if (s.type === 'announcement') {
+                badge.textContent = '報告事項頁（避開中間）';
+                badge.className = 'px-2.5 py-1 rounded-lg bg-sky-100 text-sky-800 text-xs font-bold';
+                const topSize = getVisualUnits(s.topText) > 95 ? 'clamp(11px, 1.8vw, 21px)' : 'clamp(13px, 2.1vw, 24px)';
+                const botSize = getVisualUnits(s.bottomText) > 95 ? 'clamp(11px, 1.8vw, 21px)' : 'clamp(13px, 2.1vw, 24px)';
+                content.innerHTML = `
+                    <div class="absolute text-left font-bold whitespace-pre-wrap leading-snug overflow-hidden"
+                         style="left: 2.36%; top: 1.31%; width: 95.28%; height: 28.35%; font-size: ${topSize};">
+                        ${escapeHtml(s.topText)}
+                    </div>
+                    <div class="absolute text-left font-bold whitespace-pre-wrap leading-snug overflow-hidden"
+                         style="left: 2.36%; top: 55.64%; width: 95.28%; height: 28.35%; font-size: ${botSize};">
+                        ${escapeHtml(s.bottomText)}
+                    </div>
+                    ${commonCorners}
+                `;
+            }
+        }
+
+        function renderQuickJump() {
+            const container = document.getElementById('quickJumpContainer');
+            container.innerHTML = '';
+            state.slides.forEach((s, idx) => {
+                if (s.jumpLabel) {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    const isActive = state.currentSlideIdx === idx;
+                    btn.className = `px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        isActive
+                            ? 'bg-indigo-600 text-white shadow-sm'
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`;
+                    btn.textContent = `${s.jumpLabel} (P.${s.pageNum})`;
+                    btn.addEventListener('click', () => {
+                        state.currentSlideIdx = idx;
+                        renderPreview();
+                        renderQuickJump();
+                    });
+                    container.appendChild(btn);
+                }
+            });
+        }
+
+        function refreshPreview() {
+            buildSlides();
+            renderPreview();
+            renderQuickJump();
+        }
+
+        // ============================================================
+        // 5. 一鍵檢查「你/他/祢/祂」並支援點擊直接切換同步更新
+        // ============================================================
+        function checkPronouns() {
+            const resultDiv = document.getElementById('pronounResults');
+            resultDiv.innerHTML = '';
+            resultDiv.classList.remove('hidden');
+            resultDiv.classList.add('flex');
+
+            let foundCount = 0;
+            const toggleMap = { '你': '祢', '祢': '你', '他': '祂', '祂': '他' };
+
+            state.songs.forEach((song) => {
+                const lines = song.lyrics.split(/\r?\n/);
+                lines.forEach((line, lineIdx) => {
+                    if (!/[你他祢祂]/.test(line)) return;
+                    foundCount++;
+
+                    const row = document.createElement('div');
+                    row.className = 'bg-white border border-amber-200 rounded-xl px-3 py-2 text-sm leading-relaxed';
+
+                    const label = document.createElement('span');
+                    label.className = 'text-[11px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded mr-2';
+                    label.textContent = song.title || '未命名';
+                    row.appendChild(label);
+
+                    const chars = Array.from(line);
+                    chars.forEach((ch, charIdx) => {
+                        if (toggleMap[ch]) {
+                            const btn = document.createElement('button');
+                            btn.type = 'button';
+                            btn.className = 'pronoun-btn';
+                            btn.textContent = ch;
+                            btn.title = `點擊切換為「${toggleMap[ch]}」`;
+                            btn.addEventListener('click', () => {
+                                const newChar = toggleMap[btn.textContent];
+                                btn.textContent = newChar;
+                                btn.title = `點擊切換為「${toggleMap[newChar]}」`;
+
+                                // 同步更新原始 state.songs 歌詞文字
+                                const songLines = song.lyrics.split(/\r?\n/);
+                                const lineChars = Array.from(songLines[lineIdx]);
+                                lineChars[charIdx] = newChar;
+                                songLines[lineIdx] = lineChars.join('');
+                                song.lyrics = songLines.join('\n');
+
+                                renderSongsForm();
+                                refreshPreview();
+                                showToast(`已切換為「${newChar}」並同步更新歌詞`, 'success');
+                            });
+                            row.appendChild(btn);
+                        } else {
+                            row.appendChild(document.createTextNode(ch));
+                        }
+                    });
+                    resultDiv.appendChild(row);
+                });
+            });
+
+            if (foundCount === 0) {
+                resultDiv.innerHTML = `<p class="text-sm text-amber-800 font-medium">目前歌詞中沒有出現「你、他、祢、祂」。</p>`;
+            }
+        }
+
+        // ============================================================
+        // 6. 存檔與讀取 JSON 進度
+        // ============================================================
+        function saveProgressJson() {
+            const payload = {
+                version: 1,
+                savedAt: new Date().toISOString(),
+                songs: state.songs,
+                announcements: state.announcements
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+            a.href = url;
+            a.download = `主日字幕進度_${dateStr}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('已下載進度檔 (.json)，下次點「讀取進度」就能接著做！', 'success');
+        }
+
+        function loadProgressJson(file) {
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (!Array.isArray(data.songs) || !Array.isArray(data.announcements)) {
+                        throw new Error('格式不符');
+                    }
+                    state.songs = data.songs;
+                    state.announcements = data.announcements;
+                    state.currentSlideIdx = 0;
+                    renderSongsForm();
+                    renderAnnouncementsForm();
+                    refreshPreview();
+                    showToast('成功讀取先前的進度！', 'success');
+                } catch (err) {
+                    showToast('無法讀取此檔案，請確認是否為本工具下載的 .json 檔。', 'error');
+                }
+            };
+            reader.readAsText(file, 'utf-8');
+        }
+
+        // ============================================================
+        // 7. 使用 PptxGenJS 匯出 16:9 PPTX（嚴格對齊 OBS 座標規格）
+        // ============================================================
+        function exportToPptx() {
+            if (typeof PptxGenJS === 'undefined') {
+                showToast('PPTX 產生套件尚未載入完成，請確認網路連線後重試。', 'error');
+                return;
+            }
+            if (state.slides.length === 0) {
+                showToast('目前沒有內容可以產生投影片。', 'warning');
+                return;
+            }
+
+            try {
+                const pptx = new PptxGenJS();
+                pptx.layout = 'LAYOUT_WIDE'; // 13.333 x 7.5 inches (33.87 x 19.05 cm)
+                pptx.title = '教會主日聚會 OBS 雙層字幕';
+
+                const FONT = '微軟正黑體';
+
+                for (const s of state.slides) {
+                    const slide = pptx.addSlide();
+                    slide.background = { color: '000000' };
+
+                    // 右上角頁碼：x=25.23cm, y=0.64cm, w=7.62cm, h=1.01cm, 28pt 靠右
+                    slide.addText(String(s.pageNum), {
+                        x: 25.23 * CM_TO_IN,
+                        y: 0.64 * CM_TO_IN,
+                        w: 7.62 * CM_TO_IN,
+                        h: 1.01 * CM_TO_IN,
+                        fontFace: FONT,
+                        fontSize: 28,
+                        color: 'FFFFFF',
+                        align: 'right',
+                        valign: 'middle'
+                    });
+
+                    // 右下角歌名／報告事項：x=18.12cm, y=15.71cm, w=14.73cm, h=1.95cm, 40pt 靠右
+                    slide.addText(s.songTitle, {
+                        x: 18.12 * CM_TO_IN,
+                        y: 15.71 * CM_TO_IN,
+                        w: 14.73 * CM_TO_IN,
+                        h: 1.95 * CM_TO_IN,
+                        fontFace: FONT,
+                        fontSize: 40,
+                        color: 'FFFFFF',
+                        align: 'right',
+                        valign: 'middle'
+                    });
+
+                    if (s.type === 'standby') {
+                        slide.addText(s.mainText, {
+                            x: 0,
+                            y: 6.01 * CM_TO_IN,
+                            w: SLIDE_W_CM * CM_TO_IN,
+                            h: 4.00 * CM_TO_IN,
+                            fontFace: FONT,
+                            fontSize: 60,
+                            bold: true,
+                            color: 'FFFFFF',
+                            align: 'center',
+                            valign: 'middle'
+                        });
+                    } else if (s.type === 'lyric') {
+                        // 上層主字幕區：60pt 粗體置中
+                        slide.addText(s.mainText, {
+                            x: 0,
+                            y: 6.01 * CM_TO_IN,
+                            w: SLIDE_W_CM * CM_TO_IN,
+                            h: 4.00 * CM_TO_IN,
+                            fontFace: FONT,
+                            fontSize: 60,
+                            bold: true,
+                            color: 'FFFFFF',
+                            align: 'center',
+                            valign: 'middle'
+                        });
+
+                        // 下層預告區：46pt（長句 40pt）置中
+                        const nextFontSize = getVisualUnits(s.nextText) > 30 ? 40 : 46;
+                        slide.addText(s.nextText, {
+                            x: 0,
+                            y: 10.26 * CM_TO_IN,
+                            w: SLIDE_W_CM * CM_TO_IN,
+                            h: 4.60 * CM_TO_IN,
+                            fontFace: FONT,
+                            fontSize: nextFontSize,
+                            color: 'FFFFFF',
+                            align: 'center',
+                            valign: 'middle'
+                        });
+                    } else if (s.type === 'announcement') {
+                        // 上方報告區：x=0.8cm, y=0.25cm, w=32.27cm, h=5.40cm（避開中間 OBS 區）
+                        if (s.topText) {
+                            const topFontSize = getVisualUnits(s.topText) > 95 ? 36 : 42;
+                            slide.addText(s.topText, {
+                                x: 0.8 * CM_TO_IN,
+                                y: 0.25 * CM_TO_IN,
+                                w: 32.27 * CM_TO_IN,
+                                h: 5.40 * CM_TO_IN,
+                                fontFace: FONT,
+                                fontSize: topFontSize,
+                                color: 'FFFFFF',
+                                align: 'left',
+                                valign: 'top'
+                            });
+                        }
+
+                        // 下方報告區：x=0.8cm, y=10.60cm, w=32.27cm, h=5.40cm
+                        if (s.bottomText) {
+                            const botFontSize = getVisualUnits(s.bottomText) > 95 ? 36 : 42;
+                            slide.addText(s.bottomText, {
+                                x: 0.8 * CM_TO_IN,
+                                y: 10.60 * CM_TO_IN,
+                                w: 32.27 * CM_TO_IN,
+                                h: 5.40 * CM_TO_IN,
+                                fontFace: FONT,
+                                fontSize: botFontSize,
+                                color: 'FFFFFF',
+                                align: 'left',
+                                valign: 'top'
+                            });
+                        }
+                    }
+                }
+
+                const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+                pptx.writeFile({ fileName: `主日聚會字幕_${dateStr}.pptx` });
+                showToast('投影片已成功產生並開始下載！', 'success');
+            } catch (err) {
+                console.error(err);
+                showToast('產生 PPTX 時發生錯誤，請檢查內容後再試一次。', 'error');
+            }
+        }
+
+        // ============================================================
+        // 8. 事件綁定與初始化
+        // ============================================================
+        document.getElementById('tabSongs').addEventListener('click', () => {
+            document.getElementById('tabSongs').className = 'flex-1 py-2.5 px-4 rounded-xl text-base font-bold transition bg-indigo-600 text-white shadow-sm cursor-pointer';
+            document.getElementById('tabAnnouncements').className = 'flex-1 py-2.5 px-4 rounded-xl text-base font-bold transition text-slate-600 hover:bg-slate-100 cursor-pointer';
+            document.getElementById('panelSongs').classList.remove('hidden');
+            document.getElementById('panelSongs').classList.add('flex');
+            document.getElementById('panelAnnouncements').classList.add('hidden');
+            document.getElementById('panelAnnouncements').classList.remove('flex');
+        });
+
+        document.getElementById('tabAnnouncements').addEventListener('click', () => {
+            document.getElementById('tabAnnouncements').className = 'flex-1 py-2.5 px-4 rounded-xl text-base font-bold transition bg-sky-600 text-white shadow-sm cursor-pointer';
+            document.getElementById('tabSongs').className = 'flex-1 py-2.5 px-4 rounded-xl text-base font-bold transition text-slate-600 hover:bg-slate-100 cursor-pointer';
+            document.getElementById('panelAnnouncements').classList.remove('hidden');
+            document.getElementById('panelAnnouncements').classList.add('flex');
+            document.getElementById('panelSongs').classList.add('hidden');
+            document.getElementById('panelSongs').classList.remove('flex');
+        });
+
+        document.getElementById('btnAddSong').addEventListener('click', () => {
+            state.songs.push({ id: uid('song'), title: '', lyrics: '' });
+            renderSongsForm();
+            refreshPreview();
+        });
+
+        document.getElementById('btnAddAnnouncement').addEventListener('click', () => {
+            state.announcements.push({ id: uid('ann'), text: '' });
+            renderAnnouncementsForm();
+            refreshPreview();
+        });
+
+        document.getElementById('btnCheckPronouns').addEventListener('click', checkPronouns);
+
+        document.getElementById('btnPrevSlide').addEventListener('click', () => {
+            if (state.currentSlideIdx > 0) {
+                state.currentSlideIdx--;
+                renderPreview();
+                renderQuickJump();
+            }
+        });
+
+        document.getElementById('btnNextSlide').addEventListener('click', () => {
+            if (state.currentSlideIdx < state.slides.length - 1) {
+                state.currentSlideIdx++;
+                renderPreview();
+                renderQuickJump();
+            }
+        });
+
+        document.getElementById('toggleGuides').addEventListener('change', (e) => {
+            document.getElementById('guideOverlay').style.display = e.target.checked ? 'block' : 'none';
+        });
+
+        document.getElementById('btnSaveJson').addEventListener('click', saveProgressJson);
+
+        document.getElementById('inputLoadJson').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                loadProgressJson(file);
+                e.target.value = '';
+            }
+        });
+
+        document.getElementById('btnExportPptx').addEventListener('click', exportToPptx);
+
+        document.getElementById('btnLoadSample').addEventListener('click', () => {
+            state.songs = JSON.parse(JSON.stringify(DEFAULT_SONGS));
+            state.announcements = JSON.parse(JSON.stringify(DEFAULT_ANNOUNCEMENTS));
+            state.currentSlideIdx = 0;
+            renderSongsForm();
+            renderAnnouncementsForm();
+            refreshPreview();
+            showToast('已載入範例內容！', 'info');
+        });
+
+        // 清除確認 Modal
+        const confirmModal = document.getElementById('confirmModal');
+        document.getElementById('btnClearAll').addEventListener('click', () => {
+            confirmModal.classList.remove('hidden');
+            confirmModal.classList.add('flex');
+        });
+        document.getElementById('btnCancelClear').addEventListener('click', () => {
+            confirmModal.classList.add('hidden');
+            confirmModal.classList.remove('flex');
+        });
+        document.getElementById('btnConfirmClear').addEventListener('click', () => {
+            state.songs = [{ id: uid('song'), title: '', lyrics: '' }];
+            state.announcements = [{ id: uid('ann'), text: '' }];
+            state.currentSlideIdx = 0;
+            document.getElementById('pronounResults').classList.add('hidden');
+            confirmModal.classList.add('hidden');
+            confirmModal.classList.remove('flex');
+            renderSongsForm();
+            renderAnnouncementsForm();
+            refreshPreview();
+            showToast('已清除全部內容', 'info');
+        });
+
+        // 初始化
+        renderSongsForm();
+        renderAnnouncementsForm();
+        refreshPreview();
+    </script>
+</body>
+</html>
