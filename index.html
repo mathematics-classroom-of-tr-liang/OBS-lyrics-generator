@@ -8,6 +8,9 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- 載入 PptxGenJS 用於前端直接生成 PPTX -->
     <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+    <!-- 載入 docx.js 與 FileSaver.js 用於前端直接生成編碼表 (.docx) -->
+    <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
     <!-- 載入 Google Fonts: Noto Sans TC -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,7 +21,7 @@
             background-color: #f4f6f9;
             color: #1e293b;
         }
-        /* 模擬 16:9 投影片容器 */
+        /* 模擬 16:9 投影片容器（啟用 Container Query 以 cqw 精準等比例縮放字體） */
         .slide-aspect {
             position: relative;
             width: 100%;
@@ -26,6 +29,7 @@
             background-color: #000000;
             overflow: hidden;
             user-select: none;
+            container-type: inline-size;
         }
         /* 自訂捲軸，讓介面更乾淨 */
         ::-webkit-scrollbar {
@@ -163,6 +167,10 @@
 
             <!-- 左欄底部操作按鈕 -->
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col gap-3">
+                <div id="autoSaveStatus" class="text-xs text-slate-500 flex items-center gap-1.5 px-1">
+                    <span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span id="autoSaveText">已啟用同電腦自動記憶進度功能</span>
+                </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <button id="btnSaveJson" type="button" class="py-3 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm border border-slate-300 transition flex items-center justify-center gap-2 cursor-pointer">
                         <span>💾</span> 先存檔（下載進度 .json）
@@ -172,66 +180,64 @@
                         <input id="inputLoadJson" type="file" accept=".json" class="hidden">
                     </label>
                 </div>
-                <button id="btnExportPptx" type="button" class="w-full py-4 px-6 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-lg shadow-md hover:shadow-lg transition flex items-center justify-center gap-2 cursor-pointer">
-                    <span>⬇️</span> 產生主日投影片 (.pptx)
-                </button>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button id="btnExportPptx" type="button" class="py-4 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-base shadow-md hover:shadow-lg transition flex items-center justify-center gap-2 cursor-pointer">
+                        <span>⬇️</span> 產生主日投影片 (.pptx)
+                    </button>
+                    <button id="btnExportDocx" type="button" class="py-4 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base shadow-md hover:shadow-lg transition flex items-center justify-center gap-2 cursor-pointer">
+                        <span>📄</span> 下載編碼表 (.docx)
+                    </button>
+                </div>
             </div>
         </section>
 
-        <!-- 右欄：16:9 即時投影片預覽區 -->
-        <section class="lg:col-span-7 flex flex-col gap-4 lg:sticky lg:top-[84px]">
+        <!-- 右欄：即時 16:9 投影片預覽區 -->
+        <section class="lg:col-span-7 flex flex-col gap-4 lg:sticky lg:top-20">
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col gap-4">
-                <!-- 預覽上方工具列 -->
+                <!-- 預覽標題與標籤 -->
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <h2 class="text-lg font-bold text-slate-800">16:9 即時投影片預覽</h2>
-                        <span id="slideBadge" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">待機頁</span>
-                        <span id="solutionBadge" class="hidden px-2.5 py-1 rounded-lg text-xs font-bold"></span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h2 class="text-lg font-bold text-slate-800">即時投影片預覽 (16:9)</h2>
+                        <span id="slideBadge" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">載入中...</span>
+                        <span id="solutionBadge" class="hidden"></span>
                     </div>
-                    <label class="flex items-center gap-2 text-sm font-medium text-slate-600 cursor-pointer select-none">
-                        <input id="toggleGuides" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded">
-                        顯示 OBS 區域輔助線
+                    <label class="flex items-center gap-2 text-sm text-slate-600 font-medium cursor-pointer select-none">
+                        <input id="toggleGuides" type="checkbox" checked class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500">
+                        顯示 OBS 輔助線
                     </label>
                 </div>
 
-                <!-- 16:9 模擬黑底白字投影片 -->
-                <div id="slidePreview" class="slide-aspect rounded-xl shadow-inner border border-slate-800">
-                    <!-- 輔助線層 -->
-                    <div id="guideOverlay" class="absolute inset-0 pointer-events-none z-10">
-                        <!-- 中間 OBS 字幕區 Y: 6.01 ~ 10.01 cm (31.55% ~ 52.55%) -->
-                        <div class="absolute left-0 right-0 border-y-2 border-dashed border-emerald-400/70 bg-emerald-500/10"
+                <!-- 16:9 模擬投影片容器 -->
+                <div class="slide-aspect rounded-xl shadow-inner border border-slate-300 text-white">
+                    <!-- 實際內容層 -->
+                    <div id="slideContent" class="absolute inset-0"></div>
+                    <!-- OBS 區域輔助線層 -->
+                    <div id="guideOverlay" class="absolute inset-0 pointer-events-none">
+                        <div class="absolute left-0 right-0 border-y-2 border-dashed border-emerald-400/80 bg-emerald-400/10 flex items-start justify-start p-1.5"
                              style="top: 31.55%; height: 21.00%;">
-                            <span class="absolute top-1 left-2 text-[10px] sm:text-xs font-bold text-emerald-300 bg-black/60 px-1.5 py-0.5 rounded">
-                                OBS 直播與外場字幕區（Y = 6.01 ~ 10.01 cm）
-                            </span>
+                            <span class="bg-emerald-600/90 text-white text-[11px] font-bold px-1.5 py-0.5 rounded">外場 / 直播字幕區 (60pt)</span>
                         </div>
-                        <!-- 下方 台上監看預告區 Y: 10.26 ~ 14.86 cm (53.86% ~ 78.01%) -->
-                        <div class="absolute left-0 right-0 border-y-2 border-dashed border-amber-400/60 bg-amber-500/5"
+                        <div class="absolute left-0 right-0 border-b-2 border-dashed border-amber-400/80 bg-amber-400/10 flex items-end justify-start p-1.5"
                              style="top: 53.86%; height: 24.15%;">
-                            <span class="absolute bottom-1 left-2 text-[10px] sm:text-xs font-bold text-amber-300 bg-black/60 px-1.5 py-0.5 rounded">
-                                台上監看預告區（Y = 10.26 ~ 14.86 cm）
-                            </span>
+                            <span class="bg-amber-600/90 text-white text-[11px] font-bold px-1.5 py-0.5 rounded">台上監看預告區 (外場看不到)</span>
                         </div>
                     </div>
-
-                    <!-- 投影片實際內容層 -->
-                    <div id="slideContent" class="absolute inset-0 z-20 text-white" style="font-family: '微軟正黑體', 'Noto Sans TC', sans-serif;"></div>
                 </div>
 
-                <!-- 翻頁控制列 -->
-                <div class="flex items-center justify-between gap-3 pt-1">
-                    <button id="btnPrevSlide" type="button" class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-800 font-bold text-sm transition cursor-pointer">
+                <!-- 切換上下張控制列 -->
+                <div class="flex items-center justify-between gap-3">
+                    <button id="btnPrevSlide" type="button" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-800 font-bold text-sm transition cursor-pointer">
                         ◀ 上一張
                     </button>
-                    <span id="slideCounter" class="text-base font-bold text-slate-700">第 0 / 0 張</span>
-                    <button id="btnNextSlide" type="button" class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-800 font-bold text-sm transition cursor-pointer">
+                    <span id="slideCounter" class="text-sm font-bold text-slate-700">第 0 / 0 張</span>
+                    <button id="btnNextSlide" type="button" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-800 font-bold text-sm transition cursor-pointer">
                         下一張 ▶
                     </button>
                 </div>
 
-                <!-- 快速跳轉標籤 -->
+                <!-- 快速跳轉列 -->
                 <div class="border-t border-slate-100 pt-3">
-                    <p class="text-xs font-bold text-slate-400 mb-2">快速跳轉：</p>
+                    <p class="text-xs font-bold text-slate-500 mb-2">快速跳轉：</p>
                     <div id="quickJumpContainer" class="flex flex-wrap gap-2"></div>
                 </div>
             </div>
@@ -246,21 +252,27 @@
         const CM_TO_IN = 1 / 2.54;
         const SLIDE_W_CM = 33.87;
         const SLIDE_H_CM = 19.05;
-        // 60pt 單行安全長度（約 15~16 個全形字 = 31 個半形單位）
-        const MAX_VISUAL_UNITS_60PT = 31;
+        // 60pt 微軟正黑體單行安全上限：約 14.5 個全形中文字 = 29 個半形單位（嚴格防止 PPTX 折行掉字）
+        const MAX_VISUAL_UNITS_60PT = 29;
+        const STORAGE_KEY = 'church_obs_subtitle_state_v2';
 
         const DEFAULT_SONGS = [
             {
                 id: crypto.randomUUID ? crypto.randomUUID() : 'song-1',
                 title: '永恆唯一的盼望',
-                lyrics: `[主歌]\n有一位真神　祂名字叫耶穌\n祂來到這世界上　為要救贖你\n生命的意義　盡在這福音裡\n只要你開口呼喊　耶穌\n[副歌]\n耶穌是生命　一切問題的解答\n耶穌是生命　一切黑暗的亮光\n將憂傷變為喜樂　將懼怕變為力量\n耶穌是永恆唯一的盼望`
+                lyrics: `[主歌]\n有一位真神，祂名字叫耶穌。\n祂來到這世界上，為要救贖你！\n生命的意義，盡在這福音裡。\n只要你開口呼喊，耶穌。\n[副歌]\n耶穌是生命，一切問題的解答。\n耶穌是生命，一切黑暗的亮光。\n將憂傷變為喜樂，將懼怕變為力量。\n耶穌是永恆唯一的盼望！`
             }
         ];
 
+        // 報告事項：一點一張獨立投影片
         const DEFAULT_ANNOUNCEMENTS = [
             {
                 id: crypto.randomUUID ? crypto.randomUUID() : 'ann-1',
-                text: '1. 今主日會後，大堂 11:40 有成人主日學課程，歡迎弟兄姊妹踴躍參加。\n2. 下週主日為聯合崇拜，會後將舉行愛宴與迎新關懷，請預留時間一同參與。'
+                text: '1. 今主日會後，大堂 11:40 有成人主日學課程，歡迎弟兄姊妹踴躍參加。'
+            },
+            {
+                id: crypto.randomUUID ? crypto.randomUUID() : 'ann-2',
+                text: '2. 下週主日為聯合崇拜，會後將舉行愛宴與迎新關懷，請預留時間一同參與。'
             }
         ];
 
@@ -269,11 +281,12 @@
             songs: JSON.parse(JSON.stringify(DEFAULT_SONGS)),
             announcements: JSON.parse(JSON.stringify(DEFAULT_ANNOUNCEMENTS)),
             currentSlideIdx: 0,
-            slides: []
+            slides: [],
+            indexGroups: [] // 供輸出 .docx 編碼表使用
         };
 
         // ============================================================
-        // 2. 工具函式
+        // 2. 工具函式（標點清理、視覺寬度、智慧斷句）
         // ============================================================
         function showToast(message, type = 'info') {
             const container = document.getElementById('toastContainer');
@@ -291,7 +304,7 @@
                 el.style.opacity = '0';
                 el.style.transition = 'opacity 0.3s';
                 setTimeout(() => el.remove(), 300);
-            }, 3000);
+            }, 3500);
         }
 
         function uid(prefix = 'id') {
@@ -303,59 +316,96 @@
             let units = 0;
             for (const ch of str) {
                 const code = ch.charCodeAt(0);
-                if (code <= 0x00FF) {
-                    units += 1;
-                } else {
-                    units += 2;
-                }
+                units += (code <= 0x00FF) ? 1 : 2;
             }
             return units;
         }
 
-        // 依 60pt 單行安全長度處理方案一（全形空白改半形）與方案二（拆成兩張）
-        function processLyricLine(rawLine) {
-            const line = rawLine.trim();
-            if (!line) return [];
+        // 標點規則：句末標點直接刪除，句中標點轉為全形空白「　」，連續空白合併為單一全形空白
+        const INNER_PUNCT_RE = /[，、；：,:;—–\-…]+/g;
+        const END_PUNCT_RE = /[。！？!?，、；：,:;~～〜…．.]+$/g;
+        const SPLIT_PUNCT_RE = /[，、；：。！？,!?;:.~～〜]/;
 
-            // 原本就塞得下
-            if (getVisualUnits(line) <= MAX_VISUAL_UNITS_60PT) {
-                return [{ text: line, solution: null }];
+        function cleanPunctuation(str) {
+            let s = str.trim();
+            // 1. 先移除句末所有標點與空白
+            s = s.replace(/\s+$/g, '').replace(END_PUNCT_RE, '').replace(/\s+$/g, '');
+            // 2. 將句中標點轉為單一全形空白
+            s = s.replace(INNER_PUNCT_RE, '\u3000');
+            // 3. 將連續的全形或半形空白整理為單一全形空白
+            s = s.replace(/[\s\u3000]+/g, '\u3000').trim();
+            return s;
+        }
+
+        // 依 60pt 單行安全寬度進行智慧斷句（先參考原本標點，再套用方案一/方案二，絕不折行）
+        function processLyricLine(rawLine) {
+            const trimmed = rawLine.trim();
+            if (!trimmed) return [];
+
+            // 先清掉句末標點，保留句中標點供切分判斷
+            const noEndPunct = trimmed.replace(END_PUNCT_RE, '').trim();
+            if (!noEndPunct) return [];
+
+            // 嘗試整句轉為全形空白
+            const cleanedFull = cleanPunctuation(noEndPunct);
+            if (getVisualUnits(cleanedFull) <= MAX_VISUAL_UNITS_60PT) {
+                return [{ text: cleanedFull, solution: null }];
             }
 
-            // 方案一：將全形空白「　」改為半形空白「 」
-            const halfSpaced = line.replace(/\u3000+/g, ' ').replace(/  +/g, ' ');
+            // 方案一：將句中全形空白「　」改為半形空白「 」再測一次
+            const halfSpaced = cleanedFull.replace(/\u3000+/g, ' ');
             if (getVisualUnits(halfSpaced) <= MAX_VISUAL_UNITS_60PT) {
                 return [{ text: halfSpaced, solution: 'scheme1' }];
             }
 
-            // 方案二：拆成兩張（優先從最接近中點的空白處切開，若無空白則從字數中點切開）
-            const parts = halfSpaced.split(' ').filter(Boolean);
-            if (parts.length >= 2) {
-                const midUnits = getVisualUnits(halfSpaced) / 2;
-                let bestIdx = 1;
-                let bestDiff = Infinity;
-                let acc = 0;
-                for (let i = 0; i < parts.length - 1; i++) {
-                    acc += getVisualUnits(parts[i]) + 1;
-                    const diff = Math.abs(acc - midUnits);
-                    if (diff < bestDiff) {
-                        bestDiff = diff;
-                        bestIdx = i + 1;
-                    }
+            // 方案二：先依照原本的標點符號（或空白）切成片語，再智慧組合成 2~3 張絕不超寬的單行投影片
+            const rawChunks = noEndPunct
+                .split(/[，、；：。！？,!?;:.~～〜\u3000]+/)
+                .map(c => c.trim())
+                .filter(Boolean);
+
+            const result = [];
+            let current = '';
+
+            const pushOversizedChunk = (chunkText) => {
+                // 如果連單一無標點片語都超過單行寬度，就依字數均分切開
+                const totalUnits = getVisualUnits(chunkText);
+                const numParts = Math.ceil(totalUnits / MAX_VISUAL_UNITS_60PT);
+                const chars = Array.from(chunkText);
+                const targetLen = Math.ceil(chars.length / numParts);
+                for (let i = 0; i < chars.length; i += targetLen) {
+                    const part = chars.slice(i, i + targetLen).join('').trim();
+                    if (part) result.push({ text: part, solution: 'scheme2' });
                 }
-                const first = parts.slice(0, bestIdx).join(' ');
-                const second = parts.slice(bestIdx).join(' ');
-                return [
-                    { text: first, solution: 'scheme2' },
-                    { text: second, solution: 'scheme2' }
-                ];
-            } else {
-                const mid = Math.ceil(halfSpaced.length / 2);
-                return [
-                    { text: halfSpaced.slice(0, mid), solution: 'scheme2' },
-                    { text: halfSpaced.slice(mid), solution: 'scheme2' }
-                ];
+            };
+
+            for (const chunk of rawChunks) {
+                const candidateFull = current ? `${current}\u3000${chunk}` : chunk;
+                if (getVisualUnits(candidateFull) <= MAX_VISUAL_UNITS_60PT) {
+                    current = candidateFull;
+                    continue;
+                }
+                const candidateHalf = current ? `${current} ${chunk}` : chunk;
+                if (current && getVisualUnits(candidateHalf) <= MAX_VISUAL_UNITS_60PT) {
+                    current = candidateHalf;
+                    continue;
+                }
+                // 放不下：先把目前累積的輸出，再處理新的 chunk
+                if (current) {
+                    result.push({ text: current, solution: 'scheme2' });
+                    current = '';
+                }
+                if (getVisualUnits(chunk) <= MAX_VISUAL_UNITS_60PT) {
+                    current = chunk;
+                } else {
+                    pushOversizedChunk(chunk);
+                }
             }
+            if (current) {
+                result.push({ text: current, solution: 'scheme2' });
+            }
+
+            return result;
         }
 
         // 解析單首歌的歌詞為段落陣列
@@ -386,57 +436,68 @@
             return sections;
         }
 
-        // 將報告事項依字數拆分至「上區」與「下區」（每區安全約 110~120 視覺單位，字體最小 36pt）
+        // 報告事項：一點一張獨立投影片（若單點文字非常長才自動拆成兩張）
         function splitAnnouncementsToSlides(announcementsList) {
-            const cleaned = announcementsList.map(a => a.text.trim()).filter(Boolean);
-            if (cleaned.length === 0) return [];
+            const pages = [];
+            const MAX_ONE_POINT_UNITS = 240; // 約 120 個中文字（上下兩區合計）
 
-            // 每區以約 130 個視覺單位（約 65 個中文字）為上限，超過自動換區/換頁
-            const ZONE_MAX_UNITS = 130;
-            const blocks = [];
+            for (const ann of announcementsList) {
+                const raw = ann.text.trim();
+                if (!raw) continue;
 
-            for (const text of cleaned) {
-                const subLines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-                let currentBlock = '';
-                for (const sl of subLines) {
-                    const candidate = currentBlock ? `${currentBlock}\n${sl}` : sl;
-                    if (currentBlock && getVisualUnits(candidate) > ZONE_MAX_UNITS) {
-                        blocks.push(currentBlock);
-                        currentBlock = sl;
+                // 如果單個報告區塊內有多行「1. ... \n 2. ...」，自動依行拆為一點一張
+                const lines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+                for (const line of lines) {
+                    const totalUnits = getVisualUnits(line);
+                    if (totalUnits <= MAX_ONE_POINT_UNITS) {
+                        // 放上方區（若字較多則自動切半放上下兩區，嚴格避開中間 OBS 字幕區）
+                        if (totalUnits <= 115) {
+                            pages.push({ top: line, bottom: '' });
+                        } else {
+                            const mid = Math.ceil(line.length / 2);
+                            const splitIdx = line.indexOf('，', Math.max(0, mid - 10));
+                            const cut = (splitIdx !== -1 && splitIdx < mid + 15) ? splitIdx + 1 : mid;
+                            pages.push({ top: line.slice(0, cut).trim(), bottom: line.slice(cut).trim() });
+                        }
                     } else {
-                        currentBlock = candidate;
+                        // 超長單點：依字數拆成兩張
+                        const mid = Math.ceil(line.length / 2);
+                        const firstHalf = line.slice(0, mid).trim();
+                        const secondHalf = line.slice(mid).trim();
+                        pages.push({ top: firstHalf, bottom: '' });
+                        pages.push({ top: secondHalf, bottom: '' });
                     }
                 }
-                if (currentBlock) blocks.push(currentBlock);
-            }
-
-            // 兩兩配對放進一張投影片的「上區」與「下區」
-            const pages = [];
-            for (let i = 0; i < blocks.length; i += 2) {
-                pages.push({
-                    top: blocks[i] || '',
-                    bottom: blocks[i + 1] || ''
-                });
             }
             return pages;
         }
 
+        // 頁碼範圍格式化：1 張寫「18」、2 張寫「16、17」、3 張以上寫「2~4」
+        function formatPageRange(pages) {
+            if (!pages || pages.length === 0) return '';
+            if (pages.length === 1) return `${pages[0]}`;
+            if (pages.length === 2) return `${pages[0]}、${pages[1]}`;
+            return `${pages[0]}~${pages[pages.length - 1]}`;
+        }
+
         // ============================================================
-        // 3. 建立完整投影片序列
+        // 3. 建立完整投影片序列與編碼表結構
         // ============================================================
         function buildSlides() {
             const slides = [];
+            const indexGroups = [];
             let pageNum = 1;
 
             // 詩歌部分
             for (const song of state.songs) {
                 const cleanTitle = song.title.trim().replace(/^《|》$/g, '');
                 const formattedTitle = cleanTitle ? `《${cleanTitle}》` : '《未命名詩歌》';
+                const standbyPage = pageNum++;
 
                 // 每首歌獨立待機頁
                 slides.push({
                     type: 'standby',
-                    pageNum: pageNum++,
+                    pageNum: standbyPage,
                     songTitle: formattedTitle,
                     mainText: formattedTitle,
                     nextText: '',
@@ -444,10 +505,16 @@
                     jumpLabel: formattedTitle
                 });
 
+                const songGroup = {
+                    title: `${formattedTitle} ${standbyPage}`,
+                    sections: []
+                };
+
                 const sections = parseSongSections(song.lyrics);
                 for (let sIdx = 0; sIdx < sections.length; sIdx++) {
                     const sec = sections[sIdx];
                     const nextSec = sections[sIdx + 1];
+                    const secPages = [];
 
                     for (let i = 0; i < sec.items.length; i++) {
                         const item = sec.items[i];
@@ -460,9 +527,12 @@
                             nextText = '（詩歌結束）';
                         }
 
+                        const curPage = pageNum++;
+                        secPages.push(curPage);
+
                         slides.push({
                             type: 'lyric',
-                            pageNum: pageNum++,
+                            pageNum: curPage,
                             songTitle: formattedTitle,
                             mainText: item.text,
                             nextText: nextText,
@@ -470,15 +540,23 @@
                             sectionName: sec.name
                         });
                     }
+
+                    if (secPages.length > 0) {
+                        songGroup.sections.push(`${sec.name} ${formatPageRange(secPages)}`);
+                    }
                 }
+                indexGroups.push(songGroup);
             }
 
-            // 報告事項部分
+            // 報告事項部分（一點一張）
             const annPages = splitAnnouncementsToSlides(state.announcements);
+            const annPageNums = [];
             annPages.forEach((ap, idx) => {
+                const curPage = pageNum++;
+                annPageNums.push(curPage);
                 slides.push({
                     type: 'announcement',
-                    pageNum: pageNum++,
+                    pageNum: curPage,
                     songTitle: '報告事項',
                     topText: ap.top,
                     bottomText: ap.bottom,
@@ -487,14 +565,64 @@
                 });
             });
 
+            if (annPageNums.length > 0) {
+                indexGroups.push({
+                    title: `報告事項 ${formatPageRange(annPageNums)}`,
+                    sections: []
+                });
+            }
+
             state.slides = slides;
+            state.indexGroups = indexGroups;
             if (state.currentSlideIdx >= slides.length) {
                 state.currentSlideIdx = Math.max(0, slides.length - 1);
             }
         }
 
         // ============================================================
-        // 4. 介面渲染
+        // 4. localStorage 同電腦自動記憶編輯紀錄
+        // ============================================================
+        function saveToLocalStorage() {
+            try {
+                const now = new Date();
+                const timeStr = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+                const payload = {
+                    version: 2,
+                    savedAt: timeStr,
+                    songs: state.songs,
+                    announcements: state.announcements
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+                const statusEl = document.getElementById('autoSaveText');
+                if (statusEl) {
+                    statusEl.textContent = `已自動儲存於本機（${timeStr}）`;
+                }
+            } catch (err) {
+                console.warn('無法自動儲存至 localStorage', err);
+            }
+        }
+
+        function loadFromLocalStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return false;
+                const data = JSON.parse(raw);
+                if (!Array.isArray(data.songs) || !Array.isArray(data.announcements)) return false;
+                state.songs = data.songs;
+                state.announcements = data.announcements;
+                const statusEl = document.getElementById('autoSaveText');
+                if (statusEl && data.savedAt) {
+                    statusEl.textContent = `已自動還原上次編輯紀錄（${data.savedAt}）`;
+                }
+                showToast(`已自動還原上次編輯紀錄（${data.savedAt || ''}）`, 'info');
+                return true;
+            } catch (err) {
+                return false;
+            }
+        }
+
+        // ============================================================
+        // 5. 介面渲染（預覽使用 cqw 動態等比例字級，100% 對齊 PPTX）
         // ============================================================
         function renderSongsForm() {
             const container = document.getElementById('songsContainer');
@@ -530,6 +658,7 @@
                     if (song) {
                         song.title = e.target.value;
                         refreshPreview();
+                        saveToLocalStorage();
                     }
                 });
             });
@@ -539,6 +668,7 @@
                     if (song) {
                         song.lyrics = e.target.value;
                         refreshPreview();
+                        saveToLocalStorage();
                     }
                 });
             });
@@ -548,6 +678,7 @@
                     state.songs = state.songs.filter(s => s.id !== id);
                     renderSongsForm();
                     refreshPreview();
+                    saveToLocalStorage();
                 });
             });
         }
@@ -576,6 +707,7 @@
                     if (ann) {
                         ann.text = e.target.value;
                         refreshPreview();
+                        saveToLocalStorage();
                     }
                 });
             });
@@ -585,6 +717,7 @@
                     state.announcements = state.announcements.filter(a => a.id !== id);
                     renderAnnouncementsForm();
                     refreshPreview();
+                    saveToLocalStorage();
                 });
             });
         }
@@ -630,15 +763,15 @@
             } else {
                 solBadge.className = 'hidden';
             }
-
-            // 右上角頁碼 & 右下角歌名/報告事項（依實際比例定位）
+            // 右上角頁碼 & 右下角歌名/報告事項（精準百分比座標 + cqw 等比例字級）
+            // 換算基準：13.333 in = 960 pt，所以 1 pt = 0.10417 cqw（60pt ≈ 6.25cqw, 40pt ≈ 4.17cqw, 28pt ≈ 2.92cqw）
             const commonCorners = `
-                <div class="absolute text-right font-bold text-white/95"
-                     style="left: 74.49%; top: 3.36%; width: 22.50%; height: 5.30%; font-size: clamp(11px, 1.5vw, 18px);">
+                <div class="absolute text-right font-bold text-white/95 flex items-center justify-end"
+                     style="left: 74.49%; top: 3.36%; width: 22.50%; height: 5.30%; font-size: 2.92cqw; line-height: 1;">
                     ${s.pageNum}
                 </div>
                 <div class="absolute text-right font-bold text-white flex items-center justify-end"
-                     style="left: 53.50%; top: 82.47%; width: 43.49%; height: 10.24%; font-size: clamp(13px, 2.1vw, 26px);">
+                     style="left: 53.50%; top: 82.47%; width: 43.49%; height: 10.24%; font-size: 4.17cqw; line-height: 1;">
                     ${escapeHtml(s.songTitle)}
                 </div>
             `;
@@ -647,8 +780,8 @@
                 badge.textContent = '歌名待機頁';
                 badge.className = 'px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-800 text-xs font-bold';
                 content.innerHTML = `
-                    <div class="absolute left-0 right-0 flex items-center justify-center text-center font-bold px-4"
-                         style="top: 31.55%; height: 21.00%; font-size: clamp(18px, 3.2vw, 38px);">
+                    <div class="absolute left-0 right-0 flex items-center justify-center text-center font-bold whitespace-nowrap"
+                         style="top: 31.55%; height: 21.00%; font-size: 6.25cqw; line-height: 1;">
                         ${escapeHtml(s.mainText)}
                     </div>
                     ${commonCorners}
@@ -656,30 +789,30 @@
             } else if (s.type === 'lyric') {
                 badge.textContent = `歌詞頁｜${s.sectionName || ''}`;
                 badge.className = 'px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold';
-                const nextFontSize = getVisualUnits(s.nextText) > 30 ? 'clamp(13px, 2.0vw, 24px)' : 'clamp(15px, 2.3vw, 28px)';
+                const nextFontSize = getVisualUnits(s.nextText) > 29 ? '4.0cqw' : '4.6cqw';
                 content.innerHTML = `
-                    <div class="absolute left-0 right-0 flex items-center justify-center text-center font-bold whitespace-pre px-2"
-                         style="top: 31.55%; height: 21.00%; font-size: clamp(18px, 3.1vw, 36px);">
+                    <div class="absolute left-0 right-0 flex items-center justify-center text-center font-bold whitespace-nowrap"
+                         style="top: 31.55%; height: 21.00%; font-size: 6.25cqw; line-height: 1;">
                         ${escapeHtml(s.mainText)}
                     </div>
-                    <div class="absolute left-0 right-0 flex items-center justify-center text-center text-white/85 whitespace-pre px-2"
-                         style="top: 53.86%; height: 24.15%; font-size: ${nextFontSize};">
+                    <div class="absolute left-0 right-0 flex items-center justify-center text-center text-white/85 whitespace-nowrap"
+                         style="top: 53.86%; height: 24.15%; font-size: ${nextFontSize}; line-height: 1;">
                         ${escapeHtml(s.nextText)}
                     </div>
                     ${commonCorners}
                 `;
             } else if (s.type === 'announcement') {
-                badge.textContent = '報告事項頁（避開中間）';
+                badge.textContent = '報告事項頁（一點一張・避開中間）';
                 badge.className = 'px-2.5 py-1 rounded-lg bg-sky-100 text-sky-800 text-xs font-bold';
-                const topSize = getVisualUnits(s.topText) > 95 ? 'clamp(11px, 1.8vw, 21px)' : 'clamp(13px, 2.1vw, 24px)';
-                const botSize = getVisualUnits(s.bottomText) > 95 ? 'clamp(11px, 1.8vw, 21px)' : 'clamp(13px, 2.1vw, 24px)';
+                const topSize = getVisualUnits(s.topText) > 90 ? '3.75cqw' : '4.3cqw';
+                const botSize = getVisualUnits(s.bottomText) > 90 ? '3.75cqw' : '4.3cqw';
                 content.innerHTML = `
-                    <div class="absolute text-left font-bold whitespace-pre-wrap leading-snug overflow-hidden"
-                         style="left: 2.36%; top: 1.31%; width: 95.28%; height: 28.35%; font-size: ${topSize};">
+                    <div class="absolute text-left font-bold whitespace-pre-wrap overflow-hidden"
+                         style="left: 2.36%; top: 1.5%; width: 95.28%; height: 28.0%; font-size: ${topSize}; line-height: 1.35;">
                         ${escapeHtml(s.topText)}
                     </div>
-                    <div class="absolute text-left font-bold whitespace-pre-wrap leading-snug overflow-hidden"
-                         style="left: 2.36%; top: 55.64%; width: 95.28%; height: 28.35%; font-size: ${botSize};">
+                    <div class="absolute text-left font-bold whitespace-pre-wrap overflow-hidden"
+                         style="left: 2.36%; top: 56.0%; width: 95.28%; height: 28.0%; font-size: ${botSize}; line-height: 1.35;">
                         ${escapeHtml(s.bottomText)}
                     </div>
                     ${commonCorners}
@@ -765,6 +898,7 @@
 
                                 renderSongsForm();
                                 refreshPreview();
+                                saveToLocalStorage();
                                 showToast(`已切換為「${newChar}」並同步更新歌詞`, 'success');
                             });
                             row.appendChild(btn);
@@ -817,6 +951,7 @@
                     renderSongsForm();
                     renderAnnouncementsForm();
                     refreshPreview();
+                    saveToLocalStorage();
                     showToast('成功讀取先前的進度！', 'success');
                 } catch (err) {
                     showToast('無法讀取此檔案，請確認是否為本工具下載的 .json 檔。', 'error');
@@ -826,7 +961,7 @@
         }
 
         // ============================================================
-        // 7. 使用 PptxGenJS 匯出 16:9 PPTX（嚴格對齊 OBS 座標規格）
+        // 7. 使用 PptxGenJS 匯出 16:9 PPTX（嚴格單行防折行 + autoFit: false）
         // ============================================================
         function exportToPptx() {
             if (typeof PptxGenJS === 'undefined') {
@@ -886,10 +1021,12 @@
                             bold: true,
                             color: 'FFFFFF',
                             align: 'center',
-                            valign: 'middle'
+                            valign: 'middle',
+                            wrap: false,
+                            margin: 0
                         });
                     } else if (s.type === 'lyric') {
-                        // 上層主字幕區：60pt 粗體置中
+                        // 上層主字幕區：60pt 粗體置中、強制單行不折行
                         slide.addText(s.mainText, {
                             x: 0,
                             y: 6.01 * CM_TO_IN,
@@ -900,11 +1037,13 @@
                             bold: true,
                             color: 'FFFFFF',
                             align: 'center',
-                            valign: 'middle'
+                            valign: 'middle',
+                            wrap: false,
+                            margin: 0
                         });
 
-                        // 下層預告區：46pt（長句 40pt）置中
-                        const nextFontSize = getVisualUnits(s.nextText) > 30 ? 40 : 46;
+                        // 下層預告區：46pt（長句 38pt）置中、不折行
+                        const nextFontSize = getVisualUnits(s.nextText) > 29 ? 38 : 46;
                         slide.addText(s.nextText, {
                             x: 0,
                             y: 10.26 * CM_TO_IN,
@@ -914,12 +1053,14 @@
                             fontSize: nextFontSize,
                             color: 'FFFFFF',
                             align: 'center',
-                            valign: 'middle'
+                            valign: 'middle',
+                            wrap: false,
+                            margin: 0
                         });
                     } else if (s.type === 'announcement') {
                         // 上方報告區：x=0.8cm, y=0.25cm, w=32.27cm, h=5.40cm（避開中間 OBS 區）
                         if (s.topText) {
-                            const topFontSize = getVisualUnits(s.topText) > 95 ? 36 : 42;
+                            const topFontSize = getVisualUnits(s.topText) > 90 ? 36 : 42;
                             slide.addText(s.topText, {
                                 x: 0.8 * CM_TO_IN,
                                 y: 0.25 * CM_TO_IN,
@@ -935,7 +1076,7 @@
 
                         // 下方報告區：x=0.8cm, y=10.60cm, w=32.27cm, h=5.40cm
                         if (s.bottomText) {
-                            const botFontSize = getVisualUnits(s.bottomText) > 95 ? 36 : 42;
+                            const botFontSize = getVisualUnits(s.bottomText) > 90 ? 36 : 42;
                             slide.addText(s.bottomText, {
                                 x: 0.8 * CM_TO_IN,
                                 y: 10.60 * CM_TO_IN,
@@ -958,6 +1099,100 @@
                 console.error(err);
                 showToast('產生 PPTX 時發生錯誤，請檢查內容後再試一次。', 'error');
             }
+        }
+
+        // ============================================================
+        // 7-2. 同步輸出服事同工用「投影片編碼表 (.docx)」
+        // ============================================================
+        async function exportIndexDocx() {
+            if (!state.indexGroups || state.indexGroups.length === 0) {
+                showToast('目前沒有內容可以產生編碼表。', 'warning');
+                return;
+            }
+
+            const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+            const fileName = `主日聚會投影片編碼表_${dateStr}.docx`;
+
+            // 優先使用 docx.js 產生標準 .docx
+            if (window.docx && window.saveAs) {
+                try {
+                    const { Document, Packer, Paragraph, TextRun, HeadingLevel } = window.docx;
+                    const children = [
+                        new Paragraph({
+                            text: `主日聚會投影片編碼表（${new Date().toLocaleDateString('zh-TW')}）`,
+                            heading: HeadingLevel.HEADING_1,
+                            spacing: { after: 240 }
+                        })
+                    ];
+
+                    state.indexGroups.forEach((group, gIdx) => {
+                        children.push(
+                            new Paragraph({
+                                children: [
+                                    new TextRun({
+                                        text: group.title,
+                                        bold: true,
+                                        size: 28,
+                                        font: '微軟正黑體'
+                                    })
+                                ],
+                                spacing: { before: gIdx === 0 ? 120 : 280, after: 80 }
+                            })
+                        );
+                        group.sections.forEach(line => {
+                            children.push(
+                                new Paragraph({
+                                    children: [
+                                        new TextRun({
+                                            text: line,
+                                            size: 24,
+                                            font: '微軟正黑體'
+                                        })
+                                    ],
+                                    spacing: { after: 60 }
+                                })
+                            );
+                        });
+                    });
+
+                    const doc = new Document({
+                        sections: [{ properties: {}, children }]
+                    });
+                    const blob = await Packer.toBlob(doc);
+                    window.saveAs(blob, fileName);
+                    showToast('已下載標準編碼表 (.docx)！', 'success');
+                    return;
+                } catch (err) {
+                    console.warn('docx.js 產生失敗，切換為 Word 相容備援格式', err);
+                }
+            }
+
+            // 備援方案：若 CDN 未載入，輸出相容 Microsoft Word 的 .doc HTML 檔
+            let html = `
+                <html xmlns:o="urn:schemas-microsoft-com:office:office"
+                      xmlns:w="urn:schemas-microsoft-com:office:word"
+                      xmlns="http://www.w3.org/TR/REC-html40">
+                <head><meta charset="utf-8"><title>主日聚會投影片編碼表</title>
+                <style>body{font-family:'微軟正黑體',sans-serif;line-height:1.8;} h1{font-size:18pt;} p{margin:4px 0;font-size:12pt;} .song{font-size:14pt;font-weight:bold;margin-top:16px;}</style>
+                </head><body>
+                <h1>主日聚會投影片編碼表（${new Date().toLocaleDateString('zh-TW')}）</h1>
+            `;
+            state.indexGroups.forEach(g => {
+                html += `<p class="song">${escapeHtml(g.title)}</p>`;
+                g.sections.forEach(line => {
+                    html += `<p>${escapeHtml(line)}</p>`;
+                });
+            });
+            html += '</body></html>';
+
+            const blob = new Blob(['\ufeff' + html], { type: 'application/msword;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `主日聚會投影片編碼表_${dateStr}.doc`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('已下載 Word 相容編碼表 (.doc)！', 'success');
         }
 
         // ============================================================
@@ -985,12 +1220,14 @@
             state.songs.push({ id: uid('song'), title: '', lyrics: '' });
             renderSongsForm();
             refreshPreview();
+            saveToLocalStorage();
         });
 
         document.getElementById('btnAddAnnouncement').addEventListener('click', () => {
             state.announcements.push({ id: uid('ann'), text: '' });
             renderAnnouncementsForm();
             refreshPreview();
+            saveToLocalStorage();
         });
 
         document.getElementById('btnCheckPronouns').addEventListener('click', checkPronouns);
@@ -1026,6 +1263,7 @@
         });
 
         document.getElementById('btnExportPptx').addEventListener('click', exportToPptx);
+        document.getElementById('btnExportDocx').addEventListener('click', exportIndexDocx);
 
         document.getElementById('btnLoadSample').addEventListener('click', () => {
             state.songs = JSON.parse(JSON.stringify(DEFAULT_SONGS));
@@ -1034,6 +1272,7 @@
             renderSongsForm();
             renderAnnouncementsForm();
             refreshPreview();
+            saveToLocalStorage();
             showToast('已載入範例內容！', 'info');
         });
 
@@ -1057,10 +1296,12 @@
             renderSongsForm();
             renderAnnouncementsForm();
             refreshPreview();
+            saveToLocalStorage();
             showToast('已清除全部內容', 'info');
         });
 
-        // 初始化
+        // 初始化：先嘗試還原同電腦上次編輯紀錄
+        loadFromLocalStorage();
         renderSongsForm();
         renderAnnouncementsForm();
         refreshPreview();
