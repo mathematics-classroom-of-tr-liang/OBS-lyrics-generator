@@ -71,6 +71,22 @@
             background-color: #fde047;
             transform: scale(1.08);
         }
+        /* 紅底可點擊的疑似簡體字標籤 */
+        .simp-btn {
+            background-color: #fecaca;
+            color: #991b1b;
+            border: 1px solid #f87171;
+            padding: 0 6px;
+            margin: 0 2px;
+            border-radius: 6px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .simp-btn:hover {
+            background-color: #fca5a5;
+            transform: scale(1.08);
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -148,6 +164,20 @@
                         </button>
                     </div>
                     <div id="pronounResults" class="mt-3 hidden flex-col gap-2 max-h-64 overflow-y-auto pr-1"></div>
+                </div>
+
+                <!-- 一鍵檢查簡體字 工具卡片 -->
+                <div class="bg-rose-50 border border-rose-200 rounded-2xl p-4 shadow-sm">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+                        <div>
+                            <h3 class="font-bold text-rose-900 text-base">繁／簡體字檢查工具</h3>
+                            <p class="text-xs text-rose-700">掃描所有歌名、歌詞與報告事項，標出疑似簡體字，點一下紅底字即可換成繁體字。</p>
+                        </div>
+                        <button id="btnCheckSimplified" type="button" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm rounded-xl shadow-sm shrink-0 transition cursor-pointer">
+                            一鍵檢查簡體字
+                        </button>
+                    </div>
+                    <div id="simplifiedResults" class="mt-3 hidden flex-col gap-2 max-h-64 overflow-y-auto pr-1"></div>
                 </div>
             </div>
 
@@ -976,6 +1006,140 @@
         }
 
         // ============================================================
+        // 5-2. 一鍵檢查疑似簡體字並支援點擊一鍵轉繁體
+        // ============================================================
+        const SIMPLIFIED_MAP = {
+            '爱': '愛', '国': '國', '学': '學', '为': '為', '这': '這', '个': '個', '们': '們',
+            '来': '來', '时': '時', '说': '說', '对': '對', '会': '會', '发': '發', '经': '經',
+            '过': '過', '进': '進', '开': '開', '关': '關', '门': '門', '问': '問', '间': '間',
+            '见': '見', '观': '觀', '觉': '覺', '现': '現', '实': '實', '宝': '寶', '体': '體',
+            '样': '樣', '欢': '歡', '乐': '樂', '声': '聲', '听': '聽', '写': '寫', '读': '讀',
+            '让': '讓', '请': '請', '谢': '謝', '认': '認', '识': '識', '记': '記', '许': '許',
+            '语': '語', '话': '話', '谁': '誰', '该': '該', '调': '調', '变': '變', '化': '化',
+            '点': '點', '线': '線', '面': '面', '头': '頭', '脸': '臉', '眼': '眼', '泪': '淚',
+            '心': '心', '灵': '靈', '圣': '聖', '神': '神', '主': '主', '耶': '耶', '稣': '穌',
+            '基': '基', '督': '督', '救': '救', '赎': '贖', '恩': '恩', '典': '典', '荣': '榮',
+            '耀': '耀', '赞': '讚', '美': '美', '歌': '歌', '颂': '頌', '诗': '詩', '篇': '篇',
+            '祷': '禱', '告': '告', '求': '求', '应': '應', '诺': '諾', '信': '信', '仰': '仰',
+            '盼': '盼', '望': '望', '喜': '喜', '忧': '憂', '伤': '傷', '惧': '懼', '怕': '怕',
+            '力': '力', '量': '量', '刚': '剛', '强': '強', '软': '軟', '弱': '弱', '胜': '勝',
+            '战': '戰', '败': '敗', '难': '難', '艰': '艱', '苦': '苦', '痛': '痛', '医': '醫',
+            '治': '治', '愈': '癒', '安': '安', '宁': '寧', '静': '靜', '永': '永', '恒': '恆',
+            '远': '遠', '近': '近', '无': '無', '尽': '盡', '穷': '窮', '满': '滿', '丰': '豐',
+            '盛': '盛', '给': '給', '与': '與', '从': '從', '向': '向', '离': '離', '归': '歸',
+            '带': '帶', '领': '領', '导': '導', '护': '護', '卫': '衛', '保': '保', '守': '守',
+            '紧': '緊', '拥': '擁', '抱': '抱', '牵': '牽', '手': '手', '脚': '腳', '步': '步',
+            '走': '走', '跑': '跑', '飞': '飛', '跃': '躍', '唱': '唱', '舞': '舞', '跳': '跳',
+            '哭': '哭', '笑': '笑', '喊': '喊', '叫': '叫', '呼': '呼', '唤': '喚', '寻': '尋',
+            '找': '找', '献': '獻', '摆': '擺', '献': '獻', '祭': '祭', '礼': '禮', '堂': '堂',
+            '会': '會', '议': '議', '报': '報', '项': '項', '目': '目', '标': '標', '题': '題',
+            '号': '號', '页': '頁', '码': '碼', '张': '張', '节': '節', '团': '團', '队': '隊',
+            '员': '員', '长': '長', '老': '老', '师': '師', '兄': '兄', '弟': '弟', '姊': '姊',
+            '妹': '妹', '儿': '兒', '童': '童', '孙': '孫', '亲': '親', '属': '屬', '邻': '鄰',
+            '里': '裡', '后': '後', '台': '臺', '广': '廣', '场': '場', '历': '歷', '史': '史',
+            '纪': '紀', '录': '錄', '编': '編', '辑': '輯', '查': '查', '检': '檢', '测': '測',
+            '试': '試', '验': '驗', '证': '證', '明': '明', '确': '確', '定': '定', '错': '錯',
+            '误': '誤', '补': '補', '充': '充', '改': '改', '换': '換', '转': '轉', '传': '傳',
+            '递': '遞', '达': '達', '成': '成', '功': '功', '业': '業', '务': '務', '办': '辦',
+            '总': '總', '结': '結', '续': '續', '独': '獨', '专': '專', '属': '屬', '系': '係',
+            '统': '統', '构': '構', '筑': '築', '设': '設', '计': '計', '划': '劃', '备': '備',
+            '环': '環', '境': '境', '际': '際', '层': '層', '级': '級', '类': '類', '别': '別',
+            '种': '種', '样': '樣', '式': '式', '规': '規', '范': '範', '标': '標', '准': '準'
+        };
+
+        // 移除對應前後相同的字，只保留真正的簡→繁對照
+        const SIMPLIFIED_ONLY = {};
+        for (const [k, v] of Object.entries(SIMPLIFIED_MAP)) {
+            if (k !== v) SIMPLIFIED_ONLY[k] = v;
+        }
+        const SIMP_REGEX = new RegExp(`[${Object.keys(SIMPLIFIED_ONLY).join('')}]`);
+
+        function checkSimplifiedChars() {
+            const resultDiv = document.getElementById('simplifiedResults');
+            resultDiv.innerHTML = '';
+            resultDiv.classList.remove('hidden');
+            resultDiv.classList.add('flex');
+
+            let foundCount = 0;
+
+            const renderLineRow = (labelText, text, onReplace) => {
+                const lines = text.split(/\r?\n/);
+                lines.forEach((line, lineIdx) => {
+                    if (!SIMP_REGEX.test(line)) return;
+                    foundCount++;
+
+                    const row = document.createElement('div');
+                    row.className = 'bg-white border border-rose-200 rounded-xl px-3 py-2 text-sm leading-relaxed';
+
+                    const label = document.createElement('span');
+                    label.className = 'text-[11px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded mr-2';
+                    label.textContent = labelText;
+                    row.appendChild(label);
+
+                    const chars = Array.from(line);
+                    chars.forEach((ch, charIdx) => {
+                        const trad = SIMPLIFIED_ONLY[ch];
+                        if (trad) {
+                            const btn = document.createElement('button');
+                            btn.type = 'button';
+                            btn.className = 'simp-btn';
+                            btn.textContent = `${ch}→${trad}`;
+                            btn.title = `點擊將「${ch}」替換為繁體「${trad}」`;
+                            btn.addEventListener('click', () => {
+                                onReplace(lineIdx, charIdx, trad);
+                                btn.outerHTML = `<span class="font-bold text-emerald-700 px-0.5">${trad}</span>`;
+                                renderSongsForm();
+                                renderAnnouncementsForm();
+                                refreshPreview();
+                                saveToLocalStorage();
+                                showToast(`已將「${ch}」替換為繁體「${trad}」`, 'success');
+                            });
+                            row.appendChild(btn);
+                        } else {
+                            row.appendChild(document.createTextNode(ch));
+                        }
+                    });
+                    resultDiv.appendChild(row);
+                });
+            };
+
+            state.songs.forEach((song) => {
+                if (song.title && SIMP_REGEX.test(song.title)) {
+                    renderLineRow(`歌名`, song.title, (lineIdx, charIdx, trad) => {
+                        const arr = Array.from(song.title);
+                        arr[charIdx] = trad;
+                        song.title = arr.join('');
+                    });
+                }
+                if (song.lyrics) {
+                    renderLineRow(song.title || '未命名詩歌', song.lyrics, (lineIdx, charIdx, trad) => {
+                        const songLines = song.lyrics.split(/\r?\n/);
+                        const lineChars = Array.from(songLines[lineIdx]);
+                        lineChars[charIdx] = trad;
+                        songLines[lineIdx] = lineChars.join('');
+                        song.lyrics = songLines.join('\n');
+                    });
+                }
+            });
+
+            state.announcements.forEach((ann, idx) => {
+                if (ann.text) {
+                    renderLineRow(`報告 ${idx + 1}`, ann.text, (lineIdx, charIdx, trad) => {
+                        const annLines = ann.text.split(/\r?\n/);
+                        const lineChars = Array.from(annLines[lineIdx]);
+                        lineChars[charIdx] = trad;
+                        annLines[lineIdx] = lineChars.join('');
+                        ann.text = annLines.join('\n');
+                    });
+                }
+            });
+
+            if (foundCount === 0) {
+                resultDiv.innerHTML = `<p class="text-sm text-emerald-700 font-bold">✅ 太棒了！目前所有歌名、歌詞與報告事項皆未偵測到常見簡體字。</p>`;
+            }
+        }
+
+        // ============================================================
         // 6. 存檔與讀取 JSON 進度
         // ============================================================
         function saveProgressJson() {
@@ -1291,6 +1455,7 @@
         });
 
         document.getElementById('btnCheckPronouns').addEventListener('click', checkPronouns);
+        document.getElementById('btnCheckSimplified').addEventListener('click', checkSimplifiedChars);
 
         document.getElementById('btnPrevSlide').addEventListener('click', () => {
             if (state.currentSlideIdx > 0) {
@@ -1351,6 +1516,7 @@
             state.announcements = [{ id: uid('ann'), text: '' }];
             state.currentSlideIdx = 0;
             document.getElementById('pronounResults').classList.add('hidden');
+            document.getElementById('simplifiedResults').classList.add('hidden');
             confirmModal.classList.add('hidden');
             confirmModal.classList.remove('flex');
             renderSongsForm();
