@@ -8,6 +8,8 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- 載入 PptxGenJS 用於前端直接生成 PPTX -->
     <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+    <!-- 載入 JSZip 用於為每張投影片寫入標準 PowerPoint 淡入切換動畫 -->
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
     <!-- 載入 docx.js 與 FileSaver.js 用於前端直接生成編碼表 (.docx) -->
     <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
@@ -351,7 +353,7 @@
 
     <script>
         // ============================================================
-        // 1. 常數與預設範例資料
+        // 1. 常數、日期工具、固定流程資料與預設範例
         // ============================================================
         const CM_TO_IN = 1 / 2.54;
         const SLIDE_W_CM = 33.87;
@@ -360,145 +362,30 @@
         const MAX_VISUAL_UNITS_60PT = 29;
         const STORAGE_KEY = 'church_obs_subtitle_state_v3';
 
-        const DEFAULT_SONGS = [
-            {
-                id: crypto.randomUUID ? crypto.randomUUID() : 'song-1',
-                title: '永恆唯一的盼望',
-                lyrics: `[主歌]\n有一位真神，祂名字叫耶穌。\n祂來到這世界上，為要救贖你！\n生命的意義，盡在這福音裡。\n只要你開口呼喊，耶穌。\n[副歌]\n耶穌是生命，一切問題的解答。\n耶穌是生命，一切黑暗的亮光。\n將憂傷變為喜樂，將懼怕變為力量。\n耶穌是永恆唯一的盼望！`
-            }
-        ];
-
-        const DEFAULT_ANNOUNCEMENTS = [
-            {
-                id: crypto.randomUUID ? crypto.randomUUID() : 'ann-1',
-                text: '1. 今主日會後，大堂 11:40 有成人主日學課程，歡迎弟兄姊妹踴躍參加。'
-            },
-            {
-                id: crypto.randomUUID ? crypto.randomUUID() : 'ann-2',
-                text: '2. 下週主日為聯合崇拜，會後將舉行愛宴與迎新關懷，請預留時間一同參與。'
-            }
-        ];
-
-        // 固定流程資料：奉獻詩歌《獻上感恩》
-        const FIXED_OFFERING_SLIDES = [
-            { type: 'standby', main: '《獻上感恩》', next: '', footer: '奉獻－獻上感恩' },
-            { type: 'lyric', main: '獻上感恩的心　歸給至聖全能神', next: '因祂賜下獨生子　主耶穌基督', footer: '奉獻－獻上感恩' },
-            { type: 'lyric', main: '因祂賜下獨生子　主耶穌基督', next: '（主歌結束，可能重複主歌）', footer: '奉獻－獻上感恩' },
-            { type: 'lyric', main: '如今 軟弱者已得剛強　貧窮者已成富足', next: '都因為主已成就了大事', footer: '奉獻－獻上感恩' },
-            { type: 'lyric', main: '都因為主已成就了大事', next: '（副歌結束，後還有感恩）', footer: '奉獻－獻上感恩' },
-            { type: 'lyric', main: '感恩　感恩', next: '（詩歌結束）', footer: '奉獻－獻上感恩' }
-        ];
-
-        // 固定流程資料：聖餐主日 5 段固定內容（完全依照 20261206 原文）
-        const FIXED_COMMUNION_SECTIONS = [
-            {
-                label: '使徒信經',
-                footer: '《聖餐禮－使徒信經》',
-                slides: [
-                    { type: 'standby', main: '聖餐禮　使徒信經', next: '' },
-                    { type: 'lyric', main: '我信上帝，全能的父，創造天地的主', next: '我信我主耶穌基督，是上帝的獨生子' },
-                    { type: 'lyric', main: '我信我主耶穌基督，是上帝的獨生子', next: '因聖靈感孕，由童貞女馬利亞所生；' },
-                    { type: 'lyric', main: '因聖靈感孕，由童貞女馬利亞所生；', next: '在本丟彼拉多手下受難，被釘在十字架' },
-                    { type: 'lyric', main: '在本丟彼拉多手下受難，被釘在十字架', next: '受死，埋葬；降在陰間；' },
-                    { type: 'lyric', main: '受死，埋葬；降在陰間；', next: '第三天從死裡復活；升天' },
-                    { type: 'lyric', main: '第三天從死裡復活；升天', next: '坐在全能父上帝的右邊' },
-                    { type: 'lyric', main: '坐在全能父上帝的右邊', next: '將來必從那裡降臨，審判活人、死人。' },
-                    { type: 'lyric', main: '將來必從那裡降臨，審判活人、死人。', next: '我信聖靈；我信聖而公之教會' },
-                    { type: 'lyric', main: '我信聖靈；我信聖而公之教會', next: '我信聖徒相通；我信罪得赦免' },
-                    { type: 'lyric', main: '我信聖徒相通；我信罪得赦免', next: '我信身體復活；我信永生。阿們！' },
-                    { type: 'lyric', main: '我信身體復活；我信永生。阿們！', next: '（使徒信經結束）' }
-                ]
-            },
-            {
-                label: '《與主合一》',
-                footer: '聖餐禮－聖餐詩歌',
-                slides: [
-                    { type: 'standby', main: '《與主合一》', next: '' },
-                    { type: 'lyric', main: '主身體為我捨　主寶血為我流', next: '餅杯乃主自己為我設立' },
-                    { type: 'lyric', main: '餅杯乃主自己為我設立', next: '主親手擘這餅　主親自遞這杯' },
-                    { type: 'lyric', main: '主親手擘這餅　主親自遞這杯', next: '我吃喝這餅杯　與主合一' },
-                    { type: 'lyric', main: '我吃喝這餅杯　與主合一', next: '（第一節結束）' },
-                    { type: 'lyric', main: '我與主同釘死　不再受罪轄制', next: '向罪我乃已死　卻向主活' },
-                    { type: 'lyric', main: '向罪我乃已死　卻向主活', next: '我與主同復活　勝過黑暗權勢' },
-                    { type: 'lyric', main: '我與主同復活　勝過黑暗權勢', next: '活出耶穌自己　榮耀主名' },
-                    { type: 'lyric', main: '活出耶穌自己　榮耀主名', next: '（詩歌結束）' }
-                ]
-            },
-            {
-                label: '聖餐經文（林前11:23~29）',
-                footer: '聖餐禮－聖餐經文',
-                slides: [
-                    { type: 'standby', main: '《哥林多前書 11：23～29》', next: '' },
-                    { type: 'lyric', main: '我當日傳給你們的，原是從主領受的，', next: '就是主耶穌被賣的那一夜，拿起餅來，' },
-                    { type: 'lyric', main: '就是主耶穌被賣的那一夜，拿起餅來，', next: '祝謝了，就擘開，說：' },
-                    { type: 'lyric', main: '祝謝了，就擘開，說：', next: '「這是我的身體，為你們捨的，' },
-                    { type: 'lyric', main: '「這是我的身體，為你們捨的，', next: '你們應當如此行，為的是記念我。」' },
-                    { type: 'lyric', main: '你們應當如此行，為的是記念我。」', next: '飯後，也照樣拿起杯來，說：' },
-                    { type: 'lyric', main: '飯後，也照樣拿起杯來，說：', next: '「這杯是用我的血所立的新約，' },
-                    { type: 'lyric', main: '「這杯是用我的血所立的新約，', next: '你們每逢喝的時候，要如此行，' },
-                    { type: 'lyric', main: '你們每逢喝的時候，要如此行，', next: '為的是記念我。」' },
-                    { type: 'lyric', main: '為的是記念我。」', next: '你們每逢吃這餅，喝這杯，' },
-                    { type: 'lyric', main: '你們每逢吃這餅，喝這杯，', next: '是表明主的死，直等到他來。' },
-                    { type: 'lyric', main: '是表明主的死，直等到他來。', next: '所以，無論何人，' },
-                    { type: 'lyric', main: '所以，無論何人，', next: '不按理吃主的餅，喝主的杯，' },
-                    { type: 'lyric', main: '不按理吃主的餅，喝主的杯，', next: '就是干犯主的身、主的血了。' },
-                    { type: 'lyric', main: '就是干犯主的身、主的血了。', next: '人應當自己省察，然後吃這餅、喝這杯。' },
-                    { type: 'lyric', main: '人應當自己省察，然後吃這餅、喝這杯。', next: '因為人吃喝，若不分辨是主的身體，' },
-                    { type: 'lyric', main: '因為人吃喝，若不分辨是主的身體，', next: '就是吃喝自己的罪了' },
-                    { type: 'lyric', main: '就是吃喝自己的罪了', next: '（經文結束）' }
-                ]
-            },
-            {
-                label: '《主禱文》',
-                footer: '聖餐禮－主禱文',
-                slides: [
-                    { type: 'standby', main: '《主禱文》', next: '' }
-                ]
-            },
-            {
-                label: '《十架為我榮耀》',
-                footer: '聖餐禮－聖餐詩歌',
-                slides: [
-                    { type: 'standby', main: '《十架為我榮耀》', next: '' },
-                    { type: 'lyric', main: '求主使我依十架　在彼有生命水', next: '由各各他山流下　白白賜人洗罪' },
-                    { type: 'lyric', main: '由各各他山流下　白白賜人洗罪', next: '十字架　十字架　永是我的榮耀' },
-                    { type: 'lyric', main: '十字架　十字架　永是我的榮耀', next: '我眾罪都洗清潔　惟靠耶穌寶血' },
-                    { type: 'lyric', main: '我眾罪都洗清潔　惟靠耶穌寶血', next: '（第一節結束）' },
-                    { type: 'lyric', main: '我與主同釘十架　和祂同葬同活', next: '今基督居住我心　不再是我活著' },
-                    { type: 'lyric', main: '今基督居住我心　不再是我活著', next: '十字架　十字架　永是我的榮耀' },
-                    { type: 'lyric', main: '十字架　十字架　永是我的榮耀', next: '我眾罪都洗清潔　惟靠耶穌寶血' },
-                    { type: 'lyric', main: '我眾罪都洗清潔　惟靠耶穌寶血', next: '（第二節結束）' },
-                    { type: 'lyric', main: '我願意別無所誇　但誇救主十架', next: '世界對我已釘死　我以死對待它' },
-                    { type: 'lyric', main: '世界對我已釘死　我以死對待它', next: '十字架　十字架　永是我的榮耀' },
-                    { type: 'lyric', main: '十字架　十字架　永是我的榮耀', next: '我眾罪都洗清潔　惟靠耶穌寶血' },
-                    { type: 'lyric', main: '我眾罪都洗清潔　惟靠耶穌寶血', next: '（詩歌結束）' }
-                ]
-            }
-        ];
-
-        // 取得本週或下一個主日日期（YYYY-MM-DD，使用本機時區）
+        // 取得本週或下一個主日日期 (YYYY-MM-DD)
         function getNextSundayDateStr() {
             const d = new Date();
-            const diff = (7 - d.getDay()) % 7;
+            const day = d.getDay(); // 0 = 週日
+            const diff = day === 0 ? 0 : 7 - day;
             d.setDate(d.getDate() + diff);
-            const y = d.getFullYear();
-            const m = String(d.getMonth() + 1).padStart(2, '0');
-            const day = String(d.getDate()).padStart(2, '0');
-            return `${y}-${m}-${day}`;
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            return `${yyyy}-${mm}-${dd}`;
         }
 
-        // 取得「西元年末兩碼月兩碼日兩碼」格式（例如：270103）
+        // 取得檔名用 YYMMDD（例如：270103）
         function getSundayYYMMDD() {
             const raw = (state.settings && state.settings.sundayDate) || getNextSundayDateStr();
             const parts = raw.split('-');
             if (parts.length === 3) {
                 return `${parts[0].slice(-2)}${parts[1]}${parts[2]}`;
             }
-            const fallback = getNextSundayDateStr().split('-');
-            return `${fallback[0].slice(-2)}${fallback[1]}${fallback[2]}`;
+            const d = new Date();
+            return `${String(d.getFullYear()).slice(-2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
         }
 
-        // 取得格式化顯示日期（例如：2027/01/03）
+        // 取得顯示用主日日期（例如：2027/01/03）
         function getSundayDisplayDate() {
             const raw = (state.settings && state.settings.sundayDate) || getNextSundayDateStr();
             return raw.replace(/-/g, '/');
@@ -508,20 +395,198 @@
             sundayDate: getNextSundayDateStr(),
             isCommunion: false,
             welcomeTime: '1分30秒',
-            speaker: '光傳道',
-            birthdayHost: '巧妤'
+            birthdayHost: '巧妤',
+            speaker: '光傳道'
         };
+
+        const DEFAULT_SONGS = [
+            {
+                id: 'song-default-1',
+                title: '永恆唯一的盼望',
+                lyrics: `[主歌]\n有一位真神，祂名字叫耶穌。\n祂來到這世界上，為要救贖你！\n生命的意義，盡在這福音裡。\n只要你開口呼喊，耶穌。\n[副歌]\n耶穌是生命，一切問題的解答。\n耶穌是生命，一切黑暗的亮光。\n將憂傷變為喜樂，將懼怕變為力量。\n耶穌是永恆唯一的盼望！`
+            }
+        ];
+
+        // 報告事項：一點一張獨立投影片
+        const DEFAULT_ANNOUNCEMENTS = [
+            {
+                id: 'ann-default-1',
+                text: '1. 今主日會後，大堂 11:40 有成人主日學課程，歡迎弟兄姊妹踴躍參加。'
+            },
+            {
+                id: 'ann-default-2',
+                text: '2. 下週主日為聯合崇拜，會後將舉行愛宴與迎新關懷，請預留時間一同參與。'
+            }
+        ];
+
+        // 固定奉獻詩歌：《獻上感恩》
+        const OFFERING_BLOCK = {
+            indexTitle: '《獻上感恩》（奉獻）',
+            footerTitle: '奉獻－獻上感恩',
+            standbyText: '《獻上感恩》',
+            sections: [
+                {
+                    name: '主歌',
+                    lines: [
+                        '獻上感恩的心　歸給至聖全能神',
+                        '因祂賜下獨生子　主耶穌基督'
+                    ],
+                    endNote: '（主歌結束，可能重複主歌）'
+                },
+                {
+                    name: '副歌',
+                    lines: [
+                        '如今　軟弱者已得剛強　貧窮者已成富足',
+                        '都因為主已成就了大事'
+                    ],
+                    endNote: '（副歌結束，後還有感恩）'
+                },
+                {
+                    name: '尾句',
+                    lines: ['感恩　感恩'],
+                    endNote: '（詩歌結束）'
+                }
+            ]
+        };
+
+        // 固定聖餐禮 5 大區塊（勾選「本週是聖餐主日」自動插入）
+        const COMMUNION_BLOCKS = [
+            {
+                indexTitle: '聖餐禮－使徒信經',
+                footerTitle: '聖餐禮－使徒信經',
+                standbyText: '聖餐禮　使徒信經',
+                sections: [
+                    {
+                        name: '使徒信經',
+                        lines: [
+                            '我信上帝，全能的父，創造天地的主',
+                            '我信我主耶穌基督，是上帝的獨生子',
+                            '因聖靈感孕，由童貞女馬利亞所生；',
+                            '在本丟彼拉多手下受難，被釘在十字架',
+                            '受死，埋葬；降在陰間；',
+                            '第三天從死裡復活；升天',
+                            '坐在全能父上帝的右邊',
+                            '將來必從那裡降臨，審判活人、死人。',
+                            '我信聖靈；我信聖而公之教會',
+                            '我信聖徒相通；我信罪得赦免',
+                            '我信身體復活；我信永生。阿們！'
+                        ],
+                        endNote: '（使徒信經結束）'
+                    }
+                ]
+            },
+            {
+                indexTitle: '《與主合一》（聖餐詩歌）',
+                footerTitle: '聖餐禮－聖餐詩歌',
+                standbyText: '《與主合一》',
+                sections: [
+                    {
+                        name: '第一節',
+                        lines: [
+                            '主身體為我捨　主寶血為我流',
+                            '餅杯乃主自己為我設立',
+                            '主親手擘這餅　主親自遞這杯',
+                            '我吃喝這餅杯　與主合一'
+                        ],
+                        endNote: '（第一節結束）'
+                    },
+                    {
+                        name: '第二節',
+                        lines: [
+                            '我與主同釘死　不再受罪轄制',
+                            '向罪我乃已死　卻向主活',
+                            '我與主同復活　勝過黑暗權勢',
+                            '活出耶穌自己　榮耀主名'
+                        ],
+                        endNote: '（詩歌結束）'
+                    }
+                ]
+            },
+            {
+                indexTitle: '《哥林多前書 11：23～29》（聖餐經文）',
+                footerTitle: '聖餐禮－聖餐經文',
+                standbyText: '《哥林多前書 11：23～29》',
+                sections: [
+                    {
+                        name: '聖餐經文',
+                        lines: [
+                            '我當日傳給你們的，原是從主領受的，',
+                            '就是主耶穌被賣的那一夜，拿起餅來，',
+                            '祝謝了，就擘開，說：',
+                            '「這是我的身體，為你們捨的，',
+                            '你們應當如此行，為的是記念我。」',
+                            '飯後，也照樣拿起杯來，說：',
+                            '「這杯是用我的血所立的新約，',
+                            '你們每逢喝的時候，要如此行，',
+                            '為的是記念我。」',
+                            '你們每逢吃這餅，喝這杯，',
+                            '是表明主的死，直等到他來。',
+                            '所以，無論何人，',
+                            '不按理吃主的餅，喝主的杯，',
+                            '就是干犯主的身、主的血了。',
+                            '人應當自己省察，然後吃這餅、喝這杯。',
+                            '因為人吃喝，若不分辨是主的身體，',
+                            '就是吃喝自己的罪了'
+                        ],
+                        endNote: '（經文結束）'
+                    }
+                ]
+            },
+            {
+                indexTitle: '《主禱文》（聖餐禮）',
+                footerTitle: '聖餐禮－主禱文',
+                standbyText: '《主禱文》',
+                sections: []
+            },
+            {
+                indexTitle: '《十架為我榮耀》（聖餐詩歌）',
+                footerTitle: '聖餐禮－聖餐詩歌',
+                standbyText: '《十架為我榮耀》',
+                sections: [
+                    {
+                        name: '第一節',
+                        lines: [
+                            '求主使我依十架　在彼有生命水',
+                            '由各各他山流下　白白賜人洗罪',
+                            '十字架　十字架　永是我的榮耀',
+                            '我眾罪都洗清潔　惟靠耶穌寶血'
+                        ],
+                        endNote: '（第一節結束）'
+                    },
+                    {
+                        name: '第二節',
+                        lines: [
+                            '我與主同釘十架　和祂同葬同活',
+                            '今基督居住我心　不再是我活著',
+                            '十字架　十字架　永是我的榮耀',
+                            '我眾罪都洗清潔　惟靠耶穌寶血'
+                        ],
+                        endNote: '（第二節結束）'
+                    },
+                    {
+                        name: '第三節',
+                        lines: [
+                            '我願意別無所誇　但誇救主十架',
+                            '世界對我已釘死　我以死對待它',
+                            '十字架　十字架　永是我的榮耀',
+                            '我眾罪都洗清潔　惟靠耶穌寶血'
+                        ],
+                        endNote: '（詩歌結束）'
+                    }
+                ]
+            }
+        ];
 
         // 應用程式狀態
         let state = {
             songs: JSON.parse(JSON.stringify(DEFAULT_SONGS)),
             announcements: JSON.parse(JSON.stringify(DEFAULT_ANNOUNCEMENTS)),
             settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)),
-            flowOrder: [], // 流程模組排序陣列，例如 ['song:xxx', 'communion', 'offering', 'birthday', 'welcome', 'announcements', 'goldenVerse']
+            flowOrder: [],
             currentSlideIdx: 0,
             slides: [],
-            indexGroups: [], // 供輸出 .docx 編碼表使用
-            flowMeta: [] // 供預覽下方拖曳排序標籤使用
+            indexGroups: [],
+            flowStartMap: {}
         };
 
         // ============================================================
@@ -550,14 +615,30 @@
             return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
         }
 
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
         // 計算視覺寬度單位：全形/中文 = 2，半形/英文/數字/半形空白 = 1
         function getVisualUnits(str) {
             let units = 0;
-            for (const ch of str) {
+            for (const ch of String(str || '')) {
                 const code = ch.charCodeAt(0);
                 units += (code <= 0x00FF) ? 1 : 2;
             }
             return units;
+        }
+
+        // 依單行寬度微調字級（供固定聖餐經文／較長下層預告保單行不超出）
+        function getSingleLinePt(text, maxPt = 60) {
+            const units = getVisualUnits(text);
+            if (units <= MAX_VISUAL_UNITS_60PT) return maxPt;
+            const scaled = Math.floor((maxPt * MAX_VISUAL_UNITS_60PT) / units);
+            return Math.max(32, Math.min(maxPt, scaled));
         }
 
         // 標點規則：句末標點直接刪除，句中標點轉為全形空白「　」，連續空白合併為單一全形空白
@@ -706,79 +787,103 @@
         }
 
         // ============================================================
-        // 3. 流程順序同步與建立完整投影片序列、編碼表結構
+        // 3. 主日流程順序管理 & 建立完整投影片序列
         // ============================================================
         function getDefaultFlowOrder() {
             const order = state.songs.map(s => `song:${s.id}`);
             if (state.settings.isCommunion) {
-                order.push('communion', 'offering', 'birthday', 'welcome', 'announcements', 'goldenVerse');
+                order.push('fixed:communion', 'fixed:offering', 'fixed:birthday', 'fixed:welcome', 'fixed:announcements', 'fixed:scripture');
             } else {
-                order.push('offering', 'welcome', 'announcements', 'goldenVerse');
+                order.push('fixed:offering', 'fixed:welcome', 'fixed:announcements', 'fixed:scripture');
             }
             return order;
         }
 
         function syncFlowOrder() {
+            const defaultOrder = getDefaultFlowOrder();
+            const validSet = new Set(defaultOrder);
             if (!Array.isArray(state.flowOrder) || state.flowOrder.length === 0) {
-                state.flowOrder = getDefaultFlowOrder();
+                state.flowOrder = defaultOrder;
                 return;
             }
-
-            const validSongKeys = new Set(state.songs.map(s => `song:${s.id}`));
-            const fixedKeys = state.settings.isCommunion
-                ? ['communion', 'offering', 'birthday', 'welcome', 'announcements', 'goldenVerse']
-                : ['offering', 'welcome', 'announcements', 'goldenVerse'];
-            const validFixedSet = new Set(fixedKeys);
-
-            // 移除已刪除的詩歌或已關閉的聖餐區塊
-            state.flowOrder = state.flowOrder.filter(k =>
-                k.startsWith('song:') ? validSongKeys.has(k) : validFixedSet.has(k)
-            );
-
-            // 補入新增的詩歌（預設插在最後一首詩歌之後，若無則插在最前面）
-            for (const s of state.songs) {
-                const key = `song:${s.id}`;
-                if (!state.flowOrder.includes(key)) {
-                    let lastSongIdx = -1;
-                    state.flowOrder.forEach((k, idx) => {
-                        if (k.startsWith('song:')) lastSongIdx = idx;
-                    });
-                    state.flowOrder.splice(lastSongIdx + 1, 0, key);
+            // 移除已刪除或關閉的模組
+            const nextOrder = state.flowOrder.filter(key => validSet.has(key));
+            // 將新增的模組（例如新詩歌或剛勾選的聖餐禮/慶生）插到合理位置
+            for (const key of defaultOrder) {
+                if (!nextOrder.includes(key)) {
+                    if (key === 'fixed:communion') {
+                        const idx = nextOrder.indexOf('fixed:offering');
+                        if (idx !== -1) nextOrder.splice(idx, 0, key);
+                        else nextOrder.push(key);
+                    } else if (key === 'fixed:birthday') {
+                        const idx = nextOrder.indexOf('fixed:welcome');
+                        if (idx !== -1) nextOrder.splice(idx, 0, key);
+                        else nextOrder.push(key);
+                    } else if (key.startsWith('song:')) {
+                        const idx = nextOrder.findIndex(k => k.startsWith('fixed:'));
+                        if (idx !== -1) nextOrder.splice(idx, 0, key);
+                        else nextOrder.push(key);
+                    } else {
+                        nextOrder.push(key);
+                    }
                 }
             }
-
-            // 補入缺少的固定區塊（聖餐禮排在奉獻前、慶生排在奉獻後）
-            if (!state.flowOrder.includes('offering')) state.flowOrder.push('offering');
-            if (state.settings.isCommunion && !state.flowOrder.includes('communion')) {
-                const offIdx = state.flowOrder.indexOf('offering');
-                state.flowOrder.splice(offIdx >= 0 ? offIdx : state.flowOrder.length, 0, 'communion');
-            }
-            if (state.settings.isCommunion && !state.flowOrder.includes('birthday')) {
-                const offIdx = state.flowOrder.indexOf('offering');
-                state.flowOrder.splice(offIdx >= 0 ? offIdx + 1 : state.flowOrder.length, 0, 'birthday');
-            }
-            if (!state.flowOrder.includes('welcome')) state.flowOrder.push('welcome');
-            if (!state.flowOrder.includes('announcements')) state.flowOrder.push('announcements');
-            if (!state.flowOrder.includes('goldenVerse')) state.flowOrder.push('goldenVerse');
+            state.flowOrder = nextOrder;
         }
 
-        // 針對固定投影片（例如使徒信經／聖餐經文）若字數稍長，自動微調單行字級避免折行
-        function getSingleLinePt(text, defaultPt = 60) {
-            const units = getVisualUnits(text);
-            if (units <= MAX_VISUAL_UNITS_60PT) return defaultPt;
-            return Math.max(40, Math.floor(defaultPt * (MAX_VISUAL_UNITS_60PT / units)));
+        function appendFixedBlock(slides, indexGroups, block, getNextPage) {
+            const standbyPage = getNextPage();
+            slides.push({
+                type: 'standby',
+                pageNum: standbyPage,
+                songTitle: block.footerTitle,
+                mainText: block.standbyText,
+                nextText: '',
+                solution: null,
+                isFixed: true
+            });
+
+            const group = {
+                title: `${block.indexTitle} ${standbyPage}`,
+                sections: []
+            };
+
+            for (const sec of block.sections) {
+                const secPages = [];
+                for (let i = 0; i < sec.lines.length; i++) {
+                    const curPage = getNextPage();
+                    secPages.push(curPage);
+                    const nextText = (i < sec.lines.length - 1) ? sec.lines[i + 1] : sec.endNote;
+                    slides.push({
+                        type: 'lyric',
+                        pageNum: curPage,
+                        songTitle: block.footerTitle,
+                        mainText: sec.lines[i],
+                        nextText: nextText,
+                        solution: null,
+                        sectionName: sec.name,
+                        isFixed: true
+                    });
+                }
+                if (secPages.length > 0 && block.sections.length > 1) {
+                    group.sections.push(`${sec.name} ${formatPageRange(secPages)}`);
+                } else if (secPages.length > 0) {
+                    group.title = `${block.indexTitle} ${standbyPage}~${secPages[secPages.length - 1]}`;
+                }
+            }
+            indexGroups.push(group);
         }
 
         function buildSlides() {
             syncFlowOrder();
             const slides = [];
             const indexGroups = [];
-            const flowMeta = [];
+            const flowStartMap = {};
             let pageNum = 1;
+            const getNextPage = () => pageNum++;
 
             for (const flowKey of state.flowOrder) {
-                const startSlideIdx = slides.length;
-                const startPageNum = pageNum;
+                const startIdx = slides.length;
 
                 if (flowKey.startsWith('song:')) {
                     const songId = flowKey.slice(5);
@@ -787,7 +892,7 @@
 
                     const cleanTitle = song.title.trim().replace(/^《|》$/g, '');
                     const formattedTitle = cleanTitle ? `《${cleanTitle}》` : '《未命名詩歌》';
-                    const standbyPage = pageNum++;
+                    const standbyPage = getNextPage();
 
                     slides.push({
                         type: 'standby',
@@ -795,8 +900,7 @@
                         songTitle: formattedTitle,
                         mainText: formattedTitle,
                         nextText: '',
-                        solution: null,
-                        flowKey
+                        solution: null
                     });
 
                     const songGroup = {
@@ -821,7 +925,7 @@
                                 nextText = '（詩歌結束）';
                             }
 
-                            const curPage = pageNum++;
+                            const curPage = getNextPage();
                             secPages.push(curPage);
 
                             slides.push({
@@ -831,8 +935,7 @@
                                 mainText: item.text,
                                 nextText: nextText,
                                 solution: item.solution,
-                                sectionName: sec.name,
-                                flowKey
+                                sectionName: sec.name
                             });
                         }
 
@@ -841,97 +944,55 @@
                         }
                     }
                     indexGroups.push(songGroup);
-                    flowMeta.push({ key: flowKey, label: formattedTitle, startIdx: startSlideIdx, startPage: startPageNum, color: 'indigo' });
+                    flowStartMap[flowKey] = { startIdx, pageNum: standbyPage, label: formattedTitle, badgeColor: 'indigo' };
 
-                } else if (flowKey === 'communion') {
-                    const commGroup = { title: '', sections: [] };
-                    const allCommPages = [];
-
-                    for (const sec of FIXED_COMMUNION_SECTIONS) {
-                        const secPages = [];
-                        for (const item of sec.slides) {
-                            const curPage = pageNum++;
-                            secPages.push(curPage);
-                            allCommPages.push(curPage);
-                            slides.push({
-                                type: item.type,
-                                pageNum: curPage,
-                                songTitle: sec.footer,
-                                mainText: item.main,
-                                nextText: item.next,
-                                solution: null,
-                                sectionName: `聖餐禮｜${sec.label}`,
-                                isFixed: true,
-                                flowKey
-                            });
-                        }
-                        commGroup.sections.push(`${sec.label} ${formatPageRange(secPages)}`);
+                } else if (flowKey === 'fixed:communion') {
+                    const firstPage = pageNum;
+                    for (const block of COMMUNION_BLOCKS) {
+                        appendFixedBlock(slides, indexGroups, block, getNextPage);
                     }
-                    commGroup.title = `聖餐禮 ${formatPageRange(allCommPages)}`;
-                    indexGroups.push(commGroup);
-                    flowMeta.push({ key: flowKey, label: '聖餐禮 (固定)', startIdx: startSlideIdx, startPage: startPageNum, color: 'purple' });
+                    flowStartMap[flowKey] = { startIdx, pageNum: firstPage, label: '聖餐禮 (5段)', badgeColor: 'purple' };
 
-                } else if (flowKey === 'offering') {
-                    const offPages = [];
-                    for (const item of FIXED_OFFERING_SLIDES) {
-                        const curPage = pageNum++;
-                        offPages.push(curPage);
-                        slides.push({
-                            type: item.type,
-                            pageNum: curPage,
-                            songTitle: item.footer,
-                            mainText: item.main,
-                            nextText: item.next,
-                            solution: null,
-                            sectionName: '奉獻詩歌',
-                            isFixed: true,
-                            flowKey
-                        });
-                    }
-                    indexGroups.push({
-                        title: `奉獻－《獻上感恩》 ${formatPageRange(offPages)}`,
-                        sections: []
-                    });
-                    flowMeta.push({ key: flowKey, label: '奉獻《獻上感恩》', startIdx: startSlideIdx, startPage: startPageNum, color: 'amber' });
+                } else if (flowKey === 'fixed:offering') {
+                    const firstPage = pageNum;
+                    appendFixedBlock(slides, indexGroups, OFFERING_BLOCK, getNextPage);
+                    flowStartMap[flowKey] = { startIdx, pageNum: firstPage, label: '奉獻《獻上感恩》', badgeColor: 'amber' };
 
-                } else if (flowKey === 'birthday') {
-                    const curPage = pageNum++;
+                } else if (flowKey === 'fixed:birthday') {
+                    const curPage = getNextPage();
                     const host = (state.settings.birthdayHost || '巧妤').trim();
                     slides.push({
                         type: 'monitorTop',
                         pageNum: curPage,
                         songTitle: '報告事項',
                         topText: `慶生，請將時間交給　${host}`,
-                        bottomText: '',
-                        badgeText: '慶生頁（台上監看・避開中間）',
                         solution: null,
-                        flowKey
+                        monitorLabel: '慶生頁（台上監看・避開中間）'
                     });
                     indexGroups.push({ title: `慶生 ${curPage}`, sections: [] });
-                    flowMeta.push({ key: flowKey, label: '慶生', startIdx: startSlideIdx, startPage: startPageNum, color: 'purple' });
+                    flowStartMap[flowKey] = { startIdx, pageNum: curPage, label: '慶生', badgeColor: 'purple' };
 
-                } else if (flowKey === 'welcome') {
-                    const curPage = pageNum++;
-                    const wTime = (state.settings.welcomeTime || '1分30秒').trim();
+                } else if (flowKey === 'fixed:welcome') {
+                    const curPage = getNextPage();
+                    const welcomeTime = state.settings.welcomeTime || '1分30秒';
                     slides.push({
                         type: 'lyric',
                         pageNum: curPage,
                         songTitle: '報告事項',
                         mainText: '歡迎蒞臨新竹蒙恩堂',
-                        nextText: `歡迎新朋友，並問安 ${wTime}`,
+                        nextText: `歡迎新朋友，並問安 ${welcomeTime}`,
                         solution: null,
-                        sectionName: '迎新關懷',
-                        isFixed: true,
-                        flowKey
+                        sectionName: '迎新',
+                        isFixed: true
                     });
                     indexGroups.push({ title: `迎新 ${curPage}`, sections: [] });
-                    flowMeta.push({ key: flowKey, label: '迎新', startIdx: startSlideIdx, startPage: startPageNum, color: 'emerald' });
+                    flowStartMap[flowKey] = { startIdx, pageNum: curPage, label: '迎新', badgeColor: 'emerald' };
 
-                } else if (flowKey === 'announcements') {
+                } else if (flowKey === 'fixed:announcements') {
                     const annPages = splitAnnouncementsToSlides(state.announcements);
                     const annPageNums = [];
                     annPages.forEach((ap) => {
-                        const curPage = pageNum++;
+                        const curPage = getNextPage();
                         annPageNums.push(curPage);
                         slides.push({
                             type: 'announcement',
@@ -939,8 +1000,7 @@
                             songTitle: '報告事項',
                             topText: ap.top,
                             bottomText: ap.bottom,
-                            solution: null,
-                            flowKey
+                            solution: null
                         });
                     });
                     if (annPageNums.length > 0) {
@@ -948,32 +1008,30 @@
                             title: `報告事項 ${formatPageRange(annPageNums)}`,
                             sections: []
                         });
-                        flowMeta.push({ key: flowKey, label: '報告事項', startIdx: startSlideIdx, startPage: startPageNum, color: 'sky' });
+                        flowStartMap[flowKey] = { startIdx, pageNum: annPageNums[0], label: '報告事項', badgeColor: 'sky' };
                     } else {
-                        flowMeta.push({ key: flowKey, label: '報告事項 (空)', startIdx: Math.max(0, slides.length - 1), startPage: null, color: 'slate' });
+                        flowStartMap[flowKey] = { startIdx: -1, pageNum: null, label: '報告事項 (空)', badgeColor: 'slate' };
                     }
 
-                } else if (flowKey === 'goldenVerse') {
-                    const curPage = pageNum++;
+                } else if (flowKey === 'fixed:scripture') {
+                    const curPage = getNextPage();
                     const speaker = (state.settings.speaker || '光傳道').trim();
                     slides.push({
                         type: 'monitorTop',
                         pageNum: curPage,
                         songTitle: '報告事項',
                         topText: `恭讀金句並將時間交給　${speaker}`,
-                        bottomText: '',
-                        badgeText: '恭讀金句頁（台上監看・避開中間）',
                         solution: null,
-                        flowKey
+                        monitorLabel: '恭讀金句頁（台上監看・避開中間）'
                     });
-                    indexGroups.push({ title: `恭讀金句 ${curPage}`, sections: [] });
-                    flowMeta.push({ key: flowKey, label: '恭讀金句', startIdx: startSlideIdx, startPage: startPageNum, color: 'sky' });
+                    indexGroups.push({ title: `恭讀金句（${speaker}） ${curPage}`, sections: [] });
+                    flowStartMap[flowKey] = { startIdx, pageNum: curPage, label: '恭讀金句', badgeColor: 'sky' };
                 }
             }
 
             state.slides = slides;
             state.indexGroups = indexGroups;
-            state.flowMeta = flowMeta;
+            state.flowStartMap = flowStartMap;
             if (state.currentSlideIdx >= slides.length) {
                 state.currentSlideIdx = Math.max(0, slides.length - 1);
             }
@@ -1013,13 +1071,7 @@
                 state.songs = data.songs;
                 state.announcements = data.announcements;
                 if (data.settings) {
-                    state.settings = { ...DEFAULT_SETTINGS, ...data.settings };
-                    if (!state.settings.sundayDate) {
-                        state.settings.sundayDate = getNextSundayDateStr();
-                    }
-                    if (state.settings.welcomeTime !== '1分30秒' && state.settings.welcomeTime !== '2分鐘') {
-                        state.settings.welcomeTime = state.settings.isCommunion ? '2分鐘' : '1分30秒';
-                    }
+                    state.settings = Object.assign({}, DEFAULT_SETTINGS, data.settings);
                 }
                 if (Array.isArray(data.flowOrder)) {
                     state.flowOrder = data.flowOrder;
@@ -1035,27 +1087,24 @@
             }
         }
 
-        function renderSettingsForm() {
-            document.getElementById('inputSundayDate').value = state.settings.sundayDate || getNextSundayDateStr();
-            document.getElementById('chkCommunion').checked = !!state.settings.isCommunion;
-            const validWelcome = (state.settings.welcomeTime === '2分鐘' || state.settings.welcomeTime === '1分30秒')
-                ? state.settings.welcomeTime
-                : (state.settings.isCommunion ? '2分鐘' : '1分30秒');
-            state.settings.welcomeTime = validWelcome;
-            document.getElementById('inputWelcomeTime').value = validWelcome;
-            document.getElementById('inputSpeaker').value = state.settings.speaker || '光傳道';
-            document.getElementById('inputBirthdayHost').value = state.settings.birthdayHost || '巧妤';
-            const bWrap = document.getElementById('birthdayFieldWrap');
-            if (state.settings.isCommunion) {
-                bWrap.classList.remove('hidden');
-            } else {
-                bWrap.classList.add('hidden');
-            }
-        }
-
         // ============================================================
         // 5. 介面渲染（預覽使用 cqw 動態等比例字級，100% 對齊 PPTX）
         // ============================================================
+        function renderSettingsForm() {
+            document.getElementById('inputSundayDate').value = state.settings.sundayDate || getNextSundayDateStr();
+            document.getElementById('chkCommunion').checked = !!state.settings.isCommunion;
+            document.getElementById('inputWelcomeTime').value = state.settings.welcomeTime === '2分鐘' ? '2分鐘' : '1分30秒';
+            document.getElementById('inputBirthdayHost').value = state.settings.birthdayHost ?? '巧妤';
+            document.getElementById('inputSpeaker').value = state.settings.speaker ?? '光傳道';
+
+            const bdayWrap = document.getElementById('birthdayFieldWrap');
+            if (state.settings.isCommunion) {
+                bdayWrap.classList.remove('hidden');
+            } else {
+                bdayWrap.classList.add('hidden');
+            }
+        }
+
         function renderSongsForm() {
             const container = document.getElementById('songsContainer');
             container.innerHTML = '';
@@ -1075,7 +1124,7 @@
                     </div>
                     <div>
                         <label class="block text-sm font-bold text-slate-700 mb-1">歌詞內容</label>
-                        <p class="text-xs text-slate-500 mb-1.5">點擊下方按鈕可快速插入段落標記，每行一句；句中斷句可用全形空格「　」。</p>
+                        <p class="text-xs text-slate-500 mb-1.5">點擊下方按鈕可快速插入段落標記，每行一句；句中標點會自動轉為全形空白「　」。</p>
                         <div class="flex flex-wrap gap-1.5 mb-2">
                             ${['主歌', '主歌一', '主歌二', '主歌三', '主歌四', '副歌', '副歌一', '副歌二', '副歌三', '副歌四', '橋段', '尾句'].map(tag => `
                                 <button type="button" data-insert-tag="${tag}" data-target-song="${song.id}"
@@ -1109,13 +1158,11 @@
                     const before = ta.value.slice(0, start);
                     const after = ta.value.slice(end);
                     const prefix = (before.length > 0 && !before.endsWith('\n')) ? '\n' : '';
-                    const suffix = (after.length > 0 && !after.startsWith('\n')) ? '\n' : '\n';
-                    const insertText = `${prefix}[${tag}]${suffix}`;
+                    const insertText = `${prefix}[${tag}]\n`;
 
                     ta.value = before + insertText + after;
                     song.lyrics = ta.value;
 
-                    // 將游標移至方便輸入的位置（空白段落則直接反白「自訂段落」讓幹事直接覆寫）
                     ta.focus();
                     if (tag === '自訂段落') {
                         const selStart = before.length + prefix.length + 1;
@@ -1171,10 +1218,10 @@
                 card.className = 'bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col gap-2';
                 card.innerHTML = `
                     <div class="flex items-center justify-between gap-2">
-                        <span class="text-sm font-bold text-sky-700 bg-sky-50 px-2.5 py-1 rounded-lg">報告區塊 ${idx + 1}</span>
+                        <span class="text-sm font-bold text-sky-700 bg-sky-50 px-2.5 py-1 rounded-lg">報告事項 ${idx + 1}</span>
                         ${state.announcements.length > 1 ? `<button type="button" data-del-ann="${ann.id}" class="text-xs font-bold text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg transition cursor-pointer">刪除</button>` : ''}
                     </div>
-                    <textarea rows="4" data-ann-text="${ann.id}" placeholder="請貼上教會報告事項文字..."
+                    <textarea rows="3" data-ann-text="${ann.id}" placeholder="請貼上教會報告事項文字（一點一張）..."
                               class="w-full px-3.5 py-2.5 text-base rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-500 leading-relaxed">${escapeHtml(ann.text)}</textarea>
                 `;
                 container.appendChild(card);
@@ -1201,14 +1248,6 @@
             });
         }
 
-        function escapeHtml(str) {
-            return String(str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;');
-        }
-
         function renderPreview() {
             const content = document.getElementById('slideContent');
             const counter = document.getElementById('slideCounter');
@@ -1232,172 +1271,148 @@
             btnPrev.disabled = state.currentSlideIdx === 0;
             btnNext.disabled = state.currentSlideIdx === state.slides.length - 1;
 
-            // 方案提醒標籤
             if (s.solution === 'scheme1') {
                 solBadge.textContent = '已套用方案一：改半形空白';
                 solBadge.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300';
             } else if (s.solution === 'scheme2') {
-                solBadge.textContent = '已套用方案二：自動拆成兩張';
+                solBadge.textContent = '已套用方案二：自動拆成多張';
                 solBadge.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-100 text-rose-800 border border-rose-300';
             } else {
                 solBadge.className = 'hidden';
             }
-            // 右上角頁碼 & 右下角歌名/報告事項（精準百分比座標 + cqw 等比例字級）
-            // 換算基準：13.333 in = 960 pt，所以 1 pt = 0.10417 cqw（60pt ≈ 6.25cqw, 40pt ≈ 4.17cqw, 28pt ≈ 2.92cqw）
+
+            // 左上角 OBS 暗號綠塊 + 右上角頁碼 + 右下角歌名/報告事項
             const commonCorners = `
+                <div class="absolute top-0 left-0" style="width: 0.89%; height: 1.57%; background-color: #00FF00;"></div>
                 <div class="absolute text-right font-bold text-white/95 flex items-center justify-end"
-                     style="left: 74.49%; top: 3.36%; width: 22.50%; height: 5.30%; font-size: 2.92cqw; line-height: 1;">
-                    ${s.pageNum}
-                </div>
+                     style="left: 74.49%; top: 3.36%; width: 22.50%; height: 5.30%; font-size: 2.92cqw; line-height: 1;">${s.pageNum}</div>
                 <div class="absolute text-right font-bold text-white flex items-center justify-end"
-                     style="left: 53.50%; top: 82.47%; width: 43.49%; height: 10.24%; font-size: 4.17cqw; line-height: 1;">
-                    ${escapeHtml(s.songTitle)}
-                </div>
+                     style="left: 53.50%; top: 82.47%; width: 43.49%; height: 10.24%; font-size: 4.17cqw; line-height: 1;">${escapeHtml(s.songTitle)}</div>
             `;
 
+            const showGuides = document.getElementById('toggleGuides').checked;
+
             if (s.type === 'standby') {
-                badge.textContent = s.sectionName ? `${s.sectionName}｜待機頁` : '歌名待機頁';
+                badge.textContent = s.isFixed ? '固定流程待機頁' : '歌名待機頁';
                 badge.className = 'px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-800 text-xs font-bold';
                 const mainPt = s.isFixed ? getSingleLinePt(s.mainText, 60) : 60;
-                const mainCqw = (mainPt * 0.10417).toFixed(2);
-                content.innerHTML = `
-                    <div class="absolute left-0 right-0 flex items-center justify-center text-center font-bold whitespace-nowrap"
-                         style="top: 31.55%; height: 21.00%; font-size: ${mainCqw}cqw; line-height: 1;">
-                        ${escapeHtml(s.mainText)}
-                    </div>
-                    ${commonCorners}
-                `;
+                const mainCqw = (mainPt * 0.10417).toFixed(3);
+                content.innerHTML = `<div class="absolute left-0 right-0 flex items-center justify-center text-center font-bold whitespace-nowrap" style="top: 31.55%; height: 21.00%; font-size: ${mainCqw}cqw; line-height: 1;">${escapeHtml(s.mainText)}</div>${commonCorners}`;
             } else if (s.type === 'lyric') {
                 badge.textContent = `字幕頁｜${s.sectionName || ''}`;
                 badge.className = 'px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold';
                 const mainPt = s.isFixed ? getSingleLinePt(s.mainText, 60) : 60;
-                const mainCqw = (mainPt * 0.10417).toFixed(2);
+                const mainCqw = (mainPt * 0.10417).toFixed(3);
                 const nextPt = getVisualUnits(s.nextText) > 29 ? getSingleLinePt(s.nextText, 44) : 46;
-                const nextCqw = (nextPt * 0.10417).toFixed(2);
-                content.innerHTML = `
-                    <div class="absolute left-0 right-0 flex items-center justify-center text-center font-bold whitespace-nowrap"
-                         style="top: 31.55%; height: 21.00%; font-size: ${mainCqw}cqw; line-height: 1;">
-                        ${escapeHtml(s.mainText)}
-                    </div>
-                    <div class="absolute left-0 right-0 flex items-center justify-center text-center text-white/85 whitespace-nowrap"
-                         style="top: 53.86%; height: 24.15%; font-size: ${nextCqw}cqw; line-height: 1;">
-                        ${escapeHtml(s.nextText)}
-                    </div>
-                    ${commonCorners}
-                `;
-            } else if (s.type === 'announcement' || s.type === 'monitorTop') {
-                const isMonitorTop = s.type === 'monitorTop';
-                badge.textContent = isMonitorTop ? (s.badgeText || '台上監看頁') : '報告事項頁（一點一張・避開中間）';
-                badge.className = 'px-2.5 py-1 rounded-lg bg-sky-100 text-sky-800 text-xs font-bold';
-                const topSize = isMonitorTop ? '5.4cqw' : (getVisualUnits(s.topText) > 90 ? '3.75cqw' : '4.375cqw');
-                const botSize = getVisualUnits(s.bottomText || '') > 90 ? '3.75cqw' : '4.375cqw';
-                const showGuides = document.getElementById('toggleGuides').checked;
-                const guideBlock = showGuides
+                const nextCqw = (nextPt * 0.10417).toFixed(3);
+                content.innerHTML = `<div class="absolute left-0 right-0 flex items-center justify-center text-center font-bold whitespace-nowrap" style="top: 31.55%; height: 21.00%; font-size: ${mainCqw}cqw; line-height: 1;">${escapeHtml(s.mainText)}</div><div class="absolute left-0 right-0 flex items-center justify-center text-center text-white/85 whitespace-nowrap" style="top: 53.86%; height: 24.15%; font-size: ${nextCqw}cqw; line-height: 1;">${escapeHtml(s.nextText)}</div>${commonCorners}`;
+            } else if (s.type === 'monitorTop') {
+                badge.textContent = s.monitorLabel || '台上監看頁';
+                badge.className = 'px-2.5 py-1 rounded-lg bg-purple-100 text-purple-800 text-xs font-bold';
+                const obsEmptyGuide = showGuides
                     ? `<div class="absolute left-0 right-0 border-y-2 border-dashed border-rose-400/80 bg-rose-500/15 flex items-center justify-center pointer-events-none" style="top: 31.55%; height: 21.00%;"><span class="bg-rose-600/90 text-white text-[11px] font-bold px-2 py-0.5 rounded">中間 OBS 字幕區（已自動留空，外場看不到）</span></div>`
                     : '';
-
-                if (isMonitorTop) {
-                    // 慶生、恭讀金句：嚴格水平與垂直置中（移除多餘縮排空白）
-                    content.innerHTML = `${guideBlock}<div class="absolute left-0 right-0 flex items-center justify-center text-center font-bold px-[2.36%] overflow-hidden" style="top: 1.31%; height: 28.35%; font-size: ${topSize}; line-height: 1.25;">${escapeHtml(s.topText || '')}</div>${commonCorners}`;
-                } else {
-                    // 報告事項：嚴格置左對齊（移除多餘縮排空白避免首行內縮）
-                    content.innerHTML = `${guideBlock}<div class="absolute text-left font-normal whitespace-pre-wrap break-words overflow-hidden" style="left: 2.36%; top: 1.31%; width: 95.28%; height: 28.35%; font-size: ${topSize}; line-height: 1.25;">${escapeHtml(s.topText || '')}</div><div class="absolute text-left font-normal whitespace-pre-wrap break-words overflow-hidden" style="left: 2.36%; top: 55.64%; width: 95.28%; height: 28.35%; font-size: ${botSize}; line-height: 1.25;">${escapeHtml(s.bottomText || '')}</div>${commonCorners}`;
-                }
+                content.innerHTML = `${obsEmptyGuide}<div class="absolute flex items-center justify-center text-center font-bold break-words overflow-hidden" style="left: 2.36%; top: 1.31%; width: 95.28%; height: 28.35%; font-size: 5.42cqw; line-height: 1.2;">${escapeHtml(s.topText)}</div>${commonCorners}`;
+            } else if (s.type === 'announcement') {
+                badge.textContent = '報告事項頁（一點一張・避開中間）';
+                badge.className = 'px-2.5 py-1 rounded-lg bg-sky-100 text-sky-800 text-xs font-bold';
+                const topSize = getVisualUnits(s.topText) > 90 ? '3.75cqw' : '4.375cqw';
+                const botSize = getVisualUnits(s.bottomText) > 90 ? '3.75cqw' : '4.375cqw';
+                const obsEmptyGuide = showGuides
+                    ? `<div class="absolute left-0 right-0 border-y-2 border-dashed border-rose-400/80 bg-rose-500/15 flex items-center justify-center pointer-events-none" style="top: 31.55%; height: 21.00%;"><span class="bg-rose-600/90 text-white text-[11px] font-bold px-2 py-0.5 rounded">中間 OBS 字幕區（已自動留空，外場看不到）</span></div>`
+                    : '';
+                content.innerHTML = `${obsEmptyGuide}<div class="absolute text-left font-normal whitespace-pre-wrap break-words overflow-hidden" style="left: 2.36%; top: 1.31%; width: 95.28%; height: 28.35%; font-size: ${topSize}; line-height: 1.25;">${escapeHtml(s.topText)}</div><div class="absolute text-left font-normal whitespace-pre-wrap break-words overflow-hidden" style="left: 2.36%; top: 55.64%; width: 95.28%; height: 28.35%; font-size: ${botSize}; line-height: 1.25;">${escapeHtml(s.bottomText)}</div>${commonCorners}`;
             }
 
-            // 切換輔助線顯示（報告事項／慶生／恭讀金句頁隱藏歌詞專用的下層預告區綠/黃線，避免重疊誤解）
             const guideOverlay = document.getElementById('guideOverlay');
-            const toggleGuides = document.getElementById('toggleGuides');
-            guideOverlay.style.display = (toggleGuides.checked && s.type !== 'announcement' && s.type !== 'monitorTop') ? 'block' : 'none';
+            const isMonitorOnly = (s.type === 'announcement' || s.type === 'monitorTop');
+            guideOverlay.style.display = (showGuides && !isMonitorOnly) ? 'block' : 'none';
         }
 
+        // 渲染可點擊跳轉 & 拖曳排序的主日流程標籤列
         let draggedFlowKey = null;
 
         function renderQuickJump() {
             const container = document.getElementById('quickJumpContainer');
             container.innerHTML = '';
-            const curSlide = state.slides[state.currentSlideIdx];
 
-            const colorStyles = {
-                indigo: 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100',
-                purple: 'bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100',
-                amber: 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100',
-                emerald: 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100',
-                sky: 'bg-sky-50 text-sky-800 border-sky-200 hover:bg-sky-100',
-                slate: 'bg-slate-100 text-slate-500 border-slate-200'
-            };
+            state.flowOrder.forEach((flowKey) => {
+                const info = state.flowStartMap[flowKey];
+                if (!info) return;
 
-            state.flowMeta.forEach((meta) => {
-                const chip = document.createElement('button');
-                chip.type = 'button';
-                chip.draggable = true;
-                chip.dataset.flowKey = meta.key;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.draggable = true;
+                btn.dataset.flowKey = flowKey;
 
-                const isActive = curSlide && curSlide.flowKey === meta.key;
-                const baseColor = isActive
-                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                    : (colorStyles[meta.color] || colorStyles.slate);
+                const isActive = info.startIdx !== -1 && state.currentSlideIdx === info.startIdx;
+                const colorMap = {
+                    indigo: 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100',
+                    purple: 'bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100',
+                    amber: 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100',
+                    emerald: 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100',
+                    sky: 'bg-sky-50 text-sky-800 border-sky-200 hover:bg-sky-100',
+                    slate: 'bg-slate-100 text-slate-600 border-slate-200'
+                };
 
-                chip.className = `flow-chip px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${baseColor}`;
-                chip.innerHTML = `<span class="opacity-60">⠿</span><span>${escapeHtml(meta.label)}${meta.startPage ? ` (P.${meta.startPage})` : ''}</span>`;
+                btn.className = `flow-chip px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${
+                    isActive
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                        : (colorMap[info.badgeColor] || colorMap.slate)
+                }`;
+                btn.innerHTML = `<span class="opacity-60">⠿</span><span>${escapeHtml(info.label)}${info.pageNum ? ` (P.${info.pageNum})` : ''}</span>`;
 
-                chip.addEventListener('click', () => {
-                    if (meta.startPage !== null) {
-                        state.currentSlideIdx = meta.startIdx;
+                btn.addEventListener('click', () => {
+                    if (info.startIdx !== -1) {
+                        state.currentSlideIdx = info.startIdx;
                         renderPreview();
                         renderQuickJump();
                     }
                 });
 
-                chip.addEventListener('dragstart', (e) => {
-                    draggedFlowKey = meta.key;
-                    chip.classList.add('dragging');
+                btn.addEventListener('dragstart', (e) => {
+                    draggedFlowKey = flowKey;
+                    btn.classList.add('dragging');
                     e.dataTransfer.effectAllowed = 'move';
-                    e.dataTransfer.setData('text/plain', meta.key);
+                    e.dataTransfer.setData('text/plain', flowKey);
                 });
 
-                chip.addEventListener('dragend', () => {
+                btn.addEventListener('dragend', () => {
                     draggedFlowKey = null;
-                    chip.classList.remove('dragging');
+                    btn.classList.remove('dragging');
                     container.querySelectorAll('.flow-chip').forEach(el => el.classList.remove('drag-over'));
                 });
 
-                chip.addEventListener('dragover', (e) => {
+                btn.addEventListener('dragover', (e) => {
                     e.preventDefault();
-                    if (draggedFlowKey && draggedFlowKey !== meta.key) {
-                        chip.classList.add('drag-over');
+                    e.dataTransfer.dropEffect = 'move';
+                    if (draggedFlowKey && draggedFlowKey !== flowKey) {
+                        btn.classList.add('drag-over');
                     }
                 });
 
-                chip.addEventListener('dragleave', () => {
-                    chip.classList.remove('drag-over');
+                btn.addEventListener('dragleave', () => {
+                    btn.classList.remove('drag-over');
                 });
 
-                chip.addEventListener('drop', (e) => {
+                btn.addEventListener('drop', (e) => {
                     e.preventDefault();
-                    chip.classList.remove('drag-over');
-                    if (!draggedFlowKey || draggedFlowKey === meta.key) return;
+                    btn.classList.remove('drag-over');
+                    const sourceKey = draggedFlowKey || e.dataTransfer.getData('text/plain');
+                    if (!sourceKey || sourceKey === flowKey) return;
 
-                    const fromIdx = state.flowOrder.indexOf(draggedFlowKey);
-                    const toIdx = state.flowOrder.indexOf(meta.key);
+                    const fromIdx = state.flowOrder.indexOf(sourceKey);
+                    const toIdx = state.flowOrder.indexOf(flowKey);
                     if (fromIdx === -1 || toIdx === -1) return;
 
-                    const [moved] = state.flowOrder.splice(fromIdx, 1);
-                    state.flowOrder.splice(toIdx, 0, moved);
-
+                    state.flowOrder.splice(fromIdx, 1);
+                    state.flowOrder.splice(toIdx, 0, sourceKey);
                     refreshPreview();
-                    // 跳到剛拖曳完成的項目起始頁
-                    const movedMeta = state.flowMeta.find(m => m.key === moved);
-                    if (movedMeta && movedMeta.startPage !== null) {
-                        state.currentSlideIdx = movedMeta.startIdx;
-                        renderPreview();
-                        renderQuickJump();
-                    }
                     saveToLocalStorage();
-                    showToast('已更新主日流程順序並重新編號！', 'success');
+                    showToast('已更新主日流程順序並重新編號頁碼！', 'success');
                 });
 
-                container.appendChild(chip);
+                container.appendChild(btn);
             });
         }
 
@@ -1408,7 +1423,7 @@
         }
 
         // ============================================================
-        // 5. 一鍵檢查「你/他/祢/祂」並支援點擊直接切換同步更新
+        // 5-1. 一鍵檢查「你/他/祢/祂」並支援點擊直接切換同步更新
         // ============================================================
         function checkPronouns() {
             const resultDiv = document.getElementById('pronounResults');
@@ -1446,7 +1461,6 @@
                                 btn.textContent = newChar;
                                 btn.title = `點擊切換為「${toggleMap[newChar]}」`;
 
-                                // 同步更新原始 state.songs 歌詞文字
                                 const songLines = song.lyrics.split(/\r?\n/);
                                 const lineChars = Array.from(songLines[lineIdx]);
                                 lineChars[charIdx] = newChar;
@@ -1482,44 +1496,29 @@
             '见': '見', '观': '觀', '觉': '覺', '现': '現', '实': '實', '宝': '寶', '体': '體',
             '样': '樣', '欢': '歡', '乐': '樂', '声': '聲', '听': '聽', '写': '寫', '读': '讀',
             '让': '讓', '请': '請', '谢': '謝', '认': '認', '识': '識', '记': '記', '许': '許',
-            '语': '語', '话': '話', '谁': '誰', '该': '該', '调': '調', '变': '變', '化': '化',
-            '点': '點', '线': '線', '面': '面', '头': '頭', '脸': '臉', '眼': '眼', '泪': '淚',
-            '心': '心', '灵': '靈', '圣': '聖', '神': '神', '主': '主', '耶': '耶', '稣': '穌',
-            '基': '基', '督': '督', '救': '救', '赎': '贖', '恩': '恩', '典': '典', '荣': '榮',
-            '耀': '耀', '赞': '讚', '美': '美', '歌': '歌', '颂': '頌', '诗': '詩', '篇': '篇',
-            '祷': '禱', '告': '告', '求': '求', '应': '應', '诺': '諾', '信': '信', '仰': '仰',
-            '盼': '盼', '望': '望', '喜': '喜', '忧': '憂', '伤': '傷', '惧': '懼', '怕': '怕',
-            '力': '力', '量': '量', '刚': '剛', '强': '強', '软': '軟', '弱': '弱', '胜': '勝',
-            '战': '戰', '败': '敗', '难': '難', '艰': '艱', '苦': '苦', '痛': '痛', '医': '醫',
-            '治': '治', '愈': '癒', '安': '安', '宁': '寧', '静': '靜', '永': '永', '恒': '恆',
-            '远': '遠', '近': '近', '无': '無', '尽': '盡', '穷': '窮', '满': '滿', '丰': '豐',
-            '盛': '盛', '给': '給', '与': '與', '从': '從', '向': '向', '离': '離', '归': '歸',
-            '带': '帶', '领': '領', '导': '導', '护': '護', '卫': '衛', '保': '保', '守': '守',
-            '紧': '緊', '拥': '擁', '抱': '抱', '牵': '牽', '手': '手', '脚': '腳', '步': '步',
-            '走': '走', '跑': '跑', '飞': '飛', '跃': '躍', '唱': '唱', '舞': '舞', '跳': '跳',
-            '哭': '哭', '笑': '笑', '喊': '喊', '叫': '叫', '呼': '呼', '唤': '喚', '寻': '尋',
-            '找': '找', '献': '獻', '摆': '擺', '献': '獻', '祭': '祭', '礼': '禮', '堂': '堂',
-            '会': '會', '议': '議', '报': '報', '项': '項', '目': '目', '标': '標', '题': '題',
+            '语': '語', '话': '話', '谁': '誰', '该': '該', '调': '調', '变': '變', '点': '點',
+            '线': '線', '头': '頭', '脸': '臉', '泪': '淚', '灵': '靈', '圣': '聖', '稣': '穌',
+            '赎': '贖', '荣': '榮', '赞': '讚', '颂': '頌', '诗': '詩', '祷': '禱', '应': '應',
+            '诺': '諾', '忧': '憂', '伤': '傷', '惧': '懼', '刚': '剛', '强': '強', '软': '軟',
+            '胜': '勝', '战': '戰', '败': '敗', '难': '難', '艰': '艱', '医': '醫', '愈': '癒',
+            '宁': '寧', '静': '靜', '恒': '恆', '远': '遠', '无': '無', '尽': '盡', '穷': '窮',
+            '满': '滿', '丰': '豐', '给': '給', '与': '與', '从': '從', '离': '離', '归': '歸',
+            '带': '帶', '领': '領', '导': '導', '护': '護', '卫': '衛', '紧': '緊', '拥': '擁',
+            '牵': '牽', '脚': '腳', '飞': '飛', '跃': '躍', '唤': '喚', '寻': '尋', '献': '獻',
+            '摆': '擺', '礼': '禮', '议': '議', '报': '報', '项': '項', '标': '標', '题': '題',
             '号': '號', '页': '頁', '码': '碼', '张': '張', '节': '節', '团': '團', '队': '隊',
-            '员': '員', '长': '長', '老': '老', '师': '師', '兄': '兄', '弟': '弟', '姊': '姊',
-            '妹': '妹', '儿': '兒', '童': '童', '孙': '孫', '亲': '親', '属': '屬', '邻': '鄰',
-            '里': '裡', '后': '後', '台': '臺', '广': '廣', '场': '場', '历': '歷', '史': '史',
-            '纪': '紀', '录': '錄', '编': '編', '辑': '輯', '查': '查', '检': '檢', '测': '測',
-            '试': '試', '验': '驗', '证': '證', '明': '明', '确': '確', '定': '定', '错': '錯',
-            '误': '誤', '补': '補', '充': '充', '改': '改', '换': '換', '转': '轉', '传': '傳',
-            '递': '遞', '达': '達', '成': '成', '功': '功', '业': '業', '务': '務', '办': '辦',
-            '总': '總', '结': '結', '续': '續', '独': '獨', '专': '專', '属': '屬', '系': '係',
-            '统': '統', '构': '構', '筑': '築', '设': '設', '计': '計', '划': '劃', '备': '備',
-            '环': '環', '境': '境', '际': '際', '层': '層', '级': '級', '类': '類', '别': '別',
-            '种': '種', '样': '樣', '式': '式', '规': '規', '范': '範', '标': '標', '准': '準'
+            '员': '員', '长': '長', '师': '師', '儿': '兒', '孙': '孫', '亲': '親', '属': '屬',
+            '邻': '鄰', '里': '裡', '后': '後', '台': '臺', '广': '廣', '场': '場', '历': '歷',
+            '纪': '紀', '录': '錄', '编': '編', '辑': '輯', '检': '檢', '测': '測', '试': '試',
+            '验': '驗', '证': '證', '确': '確', '错': '錯', '误': '誤', '补': '補', '换': '換',
+            '转': '轉', '传': '傳', '递': '遞', '达': '達', '业': '業', '务': '務', '办': '辦',
+            '总': '總', '结': '結', '续': '續', '独': '獨', '专': '專', '系': '係', '统': '統',
+            '构': '構', '筑': '築', '设': '設', '计': '計', '划': '劃', '备': '備', '环': '環',
+            '际': '際', '层': '層', '级': '級', '类': '類', '别': '別', '种': '種', '规': '規',
+            '范': '範', '准': '準'
         };
 
-        // 移除對應前後相同的字，只保留真正的簡→繁對照
-        const SIMPLIFIED_ONLY = {};
-        for (const [k, v] of Object.entries(SIMPLIFIED_MAP)) {
-            if (k !== v) SIMPLIFIED_ONLY[k] = v;
-        }
-        const SIMP_REGEX = new RegExp(`[${Object.keys(SIMPLIFIED_ONLY).join('')}]`);
+        const SIMP_REGEX = new RegExp(`[${Object.keys(SIMPLIFIED_MAP).join('')}]`);
 
         function checkSimplifiedChars() {
             const resultDiv = document.getElementById('simplifiedResults');
@@ -1545,7 +1544,7 @@
 
                     const chars = Array.from(line);
                     chars.forEach((ch, charIdx) => {
-                        const trad = SIMPLIFIED_ONLY[ch];
+                        const trad = SIMPLIFIED_MAP[ch];
                         if (trad) {
                             const btn = document.createElement('button');
                             btn.type = 'button';
@@ -1572,7 +1571,7 @@
 
             state.songs.forEach((song) => {
                 if (song.title && SIMP_REGEX.test(song.title)) {
-                    renderLineRow(`歌名`, song.title, (lineIdx, charIdx, trad) => {
+                    renderLineRow('歌名', song.title, (lineIdx, charIdx, trad) => {
                         const arr = Array.from(song.title);
                         arr[charIdx] = trad;
                         song.title = arr.join('');
@@ -1626,7 +1625,7 @@
             a.download = `${yymmdd}主日聚會進度.json`;
             a.click();
             URL.revokeObjectURL(url);
-            showToast(`已下載進度檔（${yymmdd}主日聚會進度.json），下次點「讀取進度」就能接著做！`, 'success');
+            showToast(`已下載進度檔（${yymmdd}主日聚會進度.json）！`, 'success');
         }
 
         function loadProgressJson(file) {
@@ -1640,13 +1639,7 @@
                     }
                     state.songs = data.songs;
                     state.announcements = data.announcements;
-                    state.settings = data.settings ? { ...DEFAULT_SETTINGS, ...data.settings } : JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
-                    if (!state.settings.sundayDate) {
-                        state.settings.sundayDate = getNextSundayDateStr();
-                    }
-                    if (state.settings.welcomeTime !== '1分30秒' && state.settings.welcomeTime !== '2分鐘') {
-                        state.settings.welcomeTime = state.settings.isCommunion ? '2分鐘' : '1分30秒';
-                    }
+                    state.settings = Object.assign({}, DEFAULT_SETTINGS, data.settings || {});
                     state.flowOrder = Array.isArray(data.flowOrder) ? data.flowOrder : [];
                     state.currentSlideIdx = 0;
                     renderSettingsForm();
@@ -1663,9 +1656,9 @@
         }
 
         // ============================================================
-        // 7. 使用 PptxGenJS 匯出 16:9 PPTX（嚴格單行防折行 + autoFit: false）
+        // 7. 使用 PptxGenJS 匯出 16:9 PPTX（嚴格單行防折行 + 每張預設淡入動畫）
         // ============================================================
-        function exportToPptx() {
+        async function exportToPptx() {
             if (typeof PptxGenJS === 'undefined') {
                 showToast('PPTX 產生套件尚未載入完成，請確認網路連線後重試。', 'error');
                 return;
@@ -1822,8 +1815,49 @@
                     }
                 }
                 const yymmdd = getSundayYYMMDD();
-                pptx.writeFile({ fileName: `${yymmdd}主日聚會.pptx` });
-                showToast(`投影片（${yymmdd}主日聚會.pptx）已成功產生並開始下載！`, 'success');
+                const fileName = `${yymmdd}主日聚會.pptx`;
+
+                // 為每張投影片寫入標準 OpenXML 淡入切換動畫 (<p:transition spd="med"><p:fade/></p:transition>)
+                if (typeof JSZip !== 'undefined') {
+                    const rawBlob = await pptx.write({ outputType: 'blob' });
+                    const zip = await JSZip.loadAsync(rawBlob);
+                    const slideFiles = Object.keys(zip.files).filter(name => /^ppt\/slides\/slide\d+\.xml$/.test(name));
+                    const fadeTransitionXml = '<p:transition spd="med"><p:fade/></p:transition>';
+
+                    for (const path of slideFiles) {
+                        let xml = await zip.file(path).async('string');
+                        if (!xml.includes('<p:transition')) {
+                            if (xml.includes('<p:timing')) {
+                                xml = xml.replace('<p:timing', `${fadeTransitionXml}<p:timing`);
+                            } else if (xml.includes('<p:extLst')) {
+                                xml = xml.replace('<p:extLst', `${fadeTransitionXml}<p:extLst`);
+                            } else {
+                                xml = xml.replace('</p:sld>', `${fadeTransitionXml}</p:sld>`);
+                            }
+                            zip.file(path, xml);
+                        }
+                    }
+
+                    const finalBlob = await zip.generateAsync({
+                        type: 'blob',
+                        mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+                    });
+
+                    if (typeof window.saveAs === 'function') {
+                        window.saveAs(finalBlob, fileName);
+                    } else {
+                        const url = URL.createObjectURL(finalBlob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = fileName;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                    }
+                    showToast(`投影片（${fileName}）已成功產生（每張皆已套用淡入切換動畫）！`, 'success');
+                } else {
+                    await pptx.writeFile({ fileName });
+                    showToast(`投影片（${fileName}）已成功產生並開始下載！`, 'success');
+                }
             } catch (err) {
                 console.error(err);
                 showToast('產生 PPTX 時發生錯誤，請檢查內容後再試一次。', 'error');
